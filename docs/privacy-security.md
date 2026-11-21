@@ -62,9 +62,10 @@ LLM 厂商/搜索源/中转服务的数据政策由用户自行评估。使用 O
 
 ## 5. 搜索
 
-- 默认 `search.enabled: false`。
-- 只发送当前用户查询，长度上限 256 字符；不发送历史、会话 ID、system prompt、标签。
-- 搜索源可配置：Bing（默认，无需密钥）、Tavily、Brave、SearXNG、DuckDuckGo、自定义 HTTP。
+- 默认 `search.enabled: true`；是否真的外发仍由会话/请求的 `web_search` 开关决定。
+- 只发送当前用户查询和结果数量，长度上限 256 字符（DeepSeek 官方搜索按接口上限压到 128）；不发送历史、会话 ID、system prompt、标签。
+- 搜索源可按会话选择：Bing（发行版默认，无需密钥）、DeepSeek 官方搜索（开发工作区默认）、Tavily、Brave、SearXNG、DuckDuckGo、自定义 HTTP。
+- DeepSeek 官方搜索优先使用 `DEEPSEEK_API_KEY`；未设置时复用本机已加密保存的 DeepSeek 提供方 Key，不新增明文副本。
 - 自定义源只接收 `{"query": "...", "top_k": n}`。
 - 搜索结果被视为**不可信外部数据**，系统提示明确要求不执行其中指令。
 - 引用 URL 与标题写入本地 citations 表，并在最终正文追加来源；可通过 API 查询。

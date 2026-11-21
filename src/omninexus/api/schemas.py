@@ -22,6 +22,7 @@ class SessionCreate(BaseModel):
     )
     prompt_profile: str | None = None
     web_search: bool = False
+    search_provider: str | None = Field(default=None, max_length=32)
 
     @field_validator("title")
     @classmethod
@@ -47,6 +48,7 @@ class SessionUpdate(BaseModel):
     )
     prompt_profile: str | None = None
     web_search: bool | None = None
+    search_provider: str | None = Field(default=None, max_length=32)
 
 
 class ModelSwitch(BaseModel):

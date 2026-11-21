@@ -127,19 +127,18 @@ ollama serve
 
 ### 3.4 联网搜索
 
-默认使用 **Bing 网页搜索**：无需 API Key，开箱可用。打开页面上的「联网搜索」开关后，
-本轮对话会把当前问题发给 Bing，并把结果作为参考资料。
+默认使用 **Bing 网页搜索**：无需 API Key，开箱可用。工具栏可以在「搜索源」里切换
+Bing / DeepSeek / Tavily 等来源，再打开「联网搜索」开关；选择会按会话保存。
 
 - 只发送**当前查询**，不发送历史；
+- 发行版默认 Bing；开发工作区可用 `OMNI_SEARCH_MODE=development` 把默认源换成
+  DeepSeek 官方搜索（复用界面里已保存的 DeepSeek 提供方 Key，也可用 `DEEPSEEK_API_KEY`）；
 - Bing 是关键词搜索：发送前会去掉“请/帮我/注明来源”等请求措辞，只保留检索词，不会补充额外信息；
 - 默认**不会**把来源 URL 写进正文（避免语音朗读 URL）；引用通过 SSE `citations` 事件、
   页面引用列表和 `/v1/events/{event_id}/citations` 提供；
 - 如确需正文内嵌来源，可在 `config/default.yaml` 设置 `gateway.citations_in_content: true`；
 - 页面在回答下方显示可点击引用；
-- 搜索失败不会中断回答，只是没有引用。
-
-如需换用 Tavily / Brave / SearXNG / DuckDuckGo / 自定义源，修改
-`config/default.yaml` 的 `search.provider` 并按需配置密钥（如 `TAVILY_API_KEY`）。
+- 搜索失败或所选来源缺少 Key 时不会中断回答，只是没有引用。
 
 ### 3.5 图片
 

@@ -121,7 +121,11 @@ def create_app(
     prompts = PromptManager(db, config.prompts)
     sessions = SessionService(db, config, provider_service)
     memory = memory_plugin or build_memory_plugin(config.memory, transport=transport)
-    search = SearchService(config.search, transport=search_transport or transport)
+    search = SearchService(
+        config.search,
+        transport=search_transport or transport,
+        deepseek_key=provider_service.deepseek_api_key,
+    )
     orchestrator = Orchestrator(
         config=config,
         db=db,
@@ -157,7 +161,7 @@ def create_app(
             __version__,
             len(config.models),
             "reserved",
-            config.search.provider if config.search.enabled else "disabled",
+            config.search.default_provider if config.search.enabled else "disabled",
         )
         try:
             yield

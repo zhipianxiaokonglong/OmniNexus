@@ -22,6 +22,7 @@ const state = {
   currentModel: null,
   currentPrompt: "default",
   webSearch: false,
+  searchProvider: null,
   streaming: false,
   controller: null,
   attachment: null,
@@ -170,6 +171,7 @@ async function loadSettings() {
   renderProviderOptions();
   renderModelOptions();
   renderPromptOptions();
+  renderSearchOptions();
   updateSearchAvailability();
   updateComposerHint();
 }
@@ -240,15 +242,67 @@ function renderPromptOptions() {
   }
 }
 
+function searchProviders() {
+  return state.settings?.search?.providers || [];
+}
+
+function defaultSearchProvider() {
+  const search = state.settings?.search;
+  return search?.default_provider || search?.provider || null;
+}
+
+function currentSearchProvider() {
+  const providers = searchProviders();
+  const selected = state.searchProvider || defaultSearchProvider();
+  if (selected && providers.some((item) => item.id === selected)) return selected;
+  return providers.find((item) => item.available)?.id || providers[0]?.id || null;
+}
+
+function renderSearchOptions() {
+  const select = $("search-provider");
+  const providers = searchProviders();
+  const selected = currentSearchProvider();
+  state.searchProvider = selected;
+  select.innerHTML = "";
+  if (!providers.length) {
+    const option = document.createElement("option");
+    option.textContent = "无可用搜索源";
+    option.value = "";
+    select.appendChild(option);
+    select.disabled = true;
+    return;
+  }
+  for (const provider of providers) {
+    const option = document.createElement("option");
+    option.value = provider.id;
+    option.textContent = `${provider.label}${provider.available ? "" : "（未配置）"}`;
+    option.selected = provider.id === selected;
+    // 保留当前会话已选的源，即使它暂时不可用，用户才能看到真实状态。
+    option.disabled = !provider.available && provider.id !== selected;
+    select.appendChild(option);
+  }
+  select.disabled = !state.settings?.search?.enabled;
+}
+
 function updateSearchAvailability() {
   const search = state.settings?.search;
   const checkbox = $("search-toggle");
-  const available = Boolean(search?.available);
+  const select = $("search-provider");
+  const selected = currentSearchProvider();
+  const info = searchProviders().find((item) => item.id === selected);
+  const available = Boolean(search?.enabled && info?.available);
   checkbox.disabled = !available;
   checkbox.checked = Boolean(state.webSearch && available);
+  select.disabled = !search?.enabled || !searchProviders().length;
+  const label = info?.label || selected || "未选择";
   checkbox.parentElement.title = available
-    ? `搜索源：${search.provider}`
-    : "联网搜索未配置（config/default.yaml → search）";
+    ? `搜索源：${label}`
+    : info
+      ? `${label}不可用（缺少 API Key 或未配置）`
+      : "联网搜索未配置（config/default.yaml → search）";
+  select.title = search?.enabled
+    ? `当前搜索源：${label}`
+    : "联网搜索已停用（config/default.yaml → search.enabled）";
 }
 
 async function loadSessions() {
@@ -297,9 +351,11 @@ async function openSession(sessionId) {
     applySessionSelection(data.session);
     state.currentPrompt = data.session.prompt_profile || state.currentPrompt;
     state.webSearch = Boolean(data.session.web_search);
+    state.searchProvider = data.session.search_provider || defaultSearchProvider();
     renderProviderOptions();
     renderModelOptions();
     renderPromptOptions();
+    renderSearchOptions();
     updateSearchAvailability();
     renderMessages();
     updateSessionHeader();
@@ -318,6 +374,9 @@ function newChat() {
   updateSessionHeader();
   renderMessages();
   renderSessionsActive();
+  state.searchProvider = defaultSearchProvider();
+  renderSearchOptions();
+  updateSearchAvailability();
   $("message-input").focus();
   $("sidebar").classList.remove("open");
 }
@@ -371,6 +430,7 @@ async function ensureSession() {
       model,
       prompt_profile: state.currentPrompt,
       web_search: state.webSearch,
+      search_provider: state.searchProvider,
     }),
   });
   state.session = data.session;
@@ -566,6 +626,7 @@ async function sendMessage(event) {
       model: state.currentModel,
       prompt_profile: state.currentPrompt,
       web_search: state.webSearch,
+      search_provider: state.searchProvider,
       locale: "zh-CN",
     },
   };
@@ -920,6 +981,18 @@ function bindEvents() {
     try {
       const data = await api(`/v1/sessions/${state.session.id}/prompt`, {
         method: "POST", body: JSON.stringify({ profile_id: state.currentPrompt }),
+      });
+      state.session = data.session;
+    } catch (error) { toast(error.message, true); }
+  });
+  $("search-provider").addEventListener("change", async (event) => {
+    state.searchProvider = event.target.value || defaultSearchProvider();
+    renderSearchOptions();
+    updateSearchAvailability();
+    if (!state.session) return;
+    try {
+      const data = await api(`/v1/sessions/${state.session.id}`, {
+        method: "PATCH", body: JSON.stringify({ search_provider: state.searchProvider }),
       });
       state.session = data.session;
     } catch (error) { toast(error.message, true); }

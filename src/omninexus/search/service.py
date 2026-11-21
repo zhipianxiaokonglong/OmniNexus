@@ -13,6 +13,7 @@ import os
 import re
 import xml.etree.ElementTree as ET
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
@@ -404,6 +405,84 @@ class BingProvider(SearchProvider):
         return href if _valid_url(href) else None
 
 
+class DeepSeekProvider(SearchProvider):
+    """DeepSeek 官方 Search API。
+
+    `POST /v1/tools/search`，Bearer 鉴权，按成功请求计费。开发工作区默认用它；
+    发行版仍可用，但默认源是无需 Key 的 Bing。
+
+    Key 优先取 `DEEPSEEK_API_KEY`；没有时复用界面里已保存的 DeepSeek 模型
+    提供方密钥（同一账号），避免让用户重复填写。只发送当前查询。
+    """
+
+    name = "deepseek"
+
+    def __init__(
+        self,
+        config: SearchConfig,
+        *,
+        transport: httpx.AsyncBaseTransport | None = None,
+        key_resolver: Callable[[], str | None] | None = None,
+    ) -> None:
+        super().__init__(config, transport=transport)
+        self._key_resolver = key_resolver
+
+    def _api_key(self) -> str | None:
+        key = os.environ.get(self.config.deepseek.api_key_env)
+        if not key and self._key_resolver is not None:
+            try:
+                key = self._key_resolver()
+            except Exception:  # credential lookup must never break chat
+                key = None
+        return key.strip() if key else None
+
+    @property
+    def configured(self) -> bool:
+        return bool(self._api_key())
+
+    async def search(self, query: str, top_k: int) -> list[SearchResult]:
+        key = self._api_key()
+        if not key:
+            raise RuntimeError("search_key_missing")
+        register_secret(key)
+        base = self.config.deepseek.base_url.rstrip("/")
+        endpoint = f"{base}/tools/search" if base.endswith("/v1") else f"{base}/v1/tools/search"
+        # DeepSeek 的 query 上限是 128 个字符，超过会被 400 拒绝。
+        search_query = clean_query(query, min(128, self.config.max_query_chars))
+        response = await self.client().post(
+            endpoint,
+            json={
+                "query": search_query,
+                "count": max(1, min(top_k, 50)),
+                "need_content": False,
+            },
+            headers={
+                "Accept": "application/json",
+                "Authorization": f"Bearer {key}",
+            },
+        )
+        if response.status_code >= 400:
+            raise RuntimeError(f"search_http_{response.status_code}")
+        data = response.json()
+        results: list[SearchResult] = []
+        for item in (data.get("results") or [])[:top_k]:
+            if not isinstance(item, dict):
+                continue
+            url = str(item.get("url") or "")
+            if not _valid_url(url):
+                continue
+            results.append(
+                SearchResult(
+                    title=_clean_text(str(item.get("title") or url), 300),
+                    url=url,
+                    snippet=_clean_text(str(item.get("summary") or item.get("snippet") or ""), 600),
+                    rank=len(results) + 1,
+                    source="deepseek",
+                )
+            )
+        return results
+
+
 class CustomSearchProvider(SearchProvider):
     name = "custom"
 
@@ -457,40 +536,105 @@ _PROVIDERS: dict[str, type[SearchProvider]] = {
     "searxng": SearxngProvider,
     "duckduckgo": DuckDuckGoProvider,
     "bing": BingProvider,
+    "deepseek": DeepSeekProvider,
     "custom": CustomSearchProvider,
+}
+
+PROVIDER_LABELS: dict[str, str] = {
+    "tavily": "Tavily",
+    "brave": "Brave Search",
+    "searxng": "SearXNG",
+    "duckduckgo": "DuckDuckGo",
+    "bing": "Bing 网页搜索",
+    "deepseek": "DeepSeek 官方搜索",
+    "custom": "自定义搜索",
 }
 
 
 class SearchService:
     def __init__(
-        self, config: SearchConfig, *, transport: httpx.AsyncBaseTransport | None = None
+        self,
+        config: SearchConfig,
+        *,
+        transport: httpx.AsyncBaseTransport | None = None,
+        deepseek_key: Callable[[], str | None] | None = None,
     ) -> None:
         self.config = config
-        self._provider: SearchProvider | None = None
-        cls = _PROVIDERS.get(config.provider)
-        if config.enabled and cls is not None:
-            self._provider = cls(config, transport=transport)
+        self._transport = transport
+        self._deepseek_key = deepseek_key
+        self._providers: dict[str, SearchProvider] = {}
+
+    @property
+    def default_provider(self) -> str:
+        return self.config.default_provider
+
+    def provider_names(self) -> list[str]:
+        names = [name for name in _PROVIDERS if name != "custom" or self.config.custom.endpoint]
+        return names
+
+    def _provider(self, name: str) -> SearchProvider | None:
+        if name in self._providers:
+            return self._providers[name]
+        cls = _PROVIDERS.get(name)
+        if cls is None:
+            return None
+        if name == "deepseek":
+            provider: SearchProvider = DeepSeekProvider(
+                self.config,
+                transport=self._transport,
+                key_resolver=self._deepseek_key,
+            )
+        else:
+            provider = cls(self.config, transport=self._transport)
+        self._providers[name] = provider
+        return provider
 
     @property
     def available(self) -> bool:
-        return bool(self.config.enabled and self._provider and self._provider.configured)
+        if not self.config.enabled:
+            return False
+        provider = self._provider(self.config.default_provider)
+        return bool(provider and provider.configured)
 
     def status(self) -> dict[str, Any]:
+        providers = []
+        for name in self.provider_names():
+            provider = self._provider(name)
+            configured = bool(provider and provider.configured)
+            providers.append(
+                {
+                    "id": name,
+                    "label": PROVIDER_LABELS.get(name, name),
+                    "available": bool(self.config.enabled and configured),
+                    "reason": "" if configured else "missing_credentials",
+                }
+            )
+        default_provider = self.config.default_provider
         return {
             "enabled": self.config.enabled,
-            "provider": self.config.provider,
+            "mode": self.config.mode,
+            "provider": default_provider,
+            "default_provider": default_provider,
             "available": self.available,
+            "providers": providers,
             "top_k": self.config.top_k,
             "privacy": "only the current query is sent; no history or session data",
         }
 
-    async def search(self, query: str, *, top_k: int | None = None) -> SearchOutcome:
-        provider_name = self.config.provider
+    async def search(
+        self,
+        query: str,
+        *,
+        top_k: int | None = None,
+        provider: str | None = None,
+    ) -> SearchOutcome:
+        provider_name = (provider or self.config.default_provider).strip()
         if not self.config.enabled:
             return SearchOutcome(available=False, reason="disabled", provider=provider_name)
-        if self._provider is None:
-            return SearchOutcome(available=False, reason="not_configured", provider=provider_name)
-        if not self._provider.configured:
+        instance = self._provider(provider_name)
+        if instance is None:
+            return SearchOutcome(available=False, reason="unknown_provider", provider=provider_name)
+        if not instance.configured:
             return SearchOutcome(
                 available=False, reason="missing_credentials", provider=provider_name
             )
@@ -499,7 +643,7 @@ class SearchService:
             return SearchOutcome(available=False, reason="empty_query", provider=provider_name)
         limit = max(1, min(top_k or self.config.top_k, 10))
         try:
-            results = await self._provider.search(cleaned, limit)
+            results = await instance.search(cleaned, limit)
         except Exception as exc:
             log.warning(
                 "search_failed provider=%s reason=%s",
@@ -523,5 +667,6 @@ class SearchService:
         )
 
     async def close(self) -> None:
-        if self._provider is not None:
-            await self._provider.close()
+        for provider in self._providers.values():
+            await provider.close()
+        self._providers.clear()

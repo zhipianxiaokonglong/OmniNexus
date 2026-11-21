@@ -53,6 +53,7 @@ Base URL：`http://127.0.0.1:8000`。交互式 OpenAPI：`/docs`，原始 schema
 | `metadata.model` | 否 | 兼容旧调用的 canonical ref；新调用建议用上面三个字段 |
 | `metadata.prompt_profile` | 否 | 本轮提示词配置 ID；显式不存在返回 404 |
 | `metadata.web_search` | 否 | 本轮是否启用搜索；默认取会话设置 |
+| `metadata.search_provider` | 否 | 本轮搜索源（`bing` / `deepseek` / `tavily` / …）；默认取会话设置或运行场景默认源 |
 | `metadata.locale` | 否 | 模板变量与展示区域；最长 32 字符 |
 | `metadata.session_id` | 否（不推荐） | 兼容旧调用的回退：合法 UUID 时使用并打 warning；**正确位置是事件顶层** |
 | 其他 `metadata.*` | 否 | 当前不生效、不持久化、不写入日志；请勿依赖 |
@@ -65,6 +66,7 @@ Base URL：`http://127.0.0.1:8000`。交互式 OpenAPI：`/docs`，原始 schema
 | `model` | 是（兼容旧调用） | canonical ref；如 `openai:gpt-4o-mini` |
 | `prompt_profile` | 是 | 提示词配置 ID |
 | `web_search` | 是 | 本轮搜索开关 |
+| `search_provider` | 是 | 本轮搜索源；新会话会持久化，后续轮次沿用 |
 | `locale` | 是 | 模板变量/展示区域 |
 | `session_id` | 兼容回退 | 推荐放顶层；放这里会 warning，并回退使用 |
 | 其他键 | 否 | 忽略，不持久化 |
@@ -272,11 +274,11 @@ meta → route → delta* → warning → final（部分内容，stream=false）
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| POST | `/v1/sessions` | 创建会话 `{title?, model?, prompt_profile?, web_search?}` |
+| POST | `/v1/sessions` | 创建会话 `{title?, model?, prompt_profile?, web_search?, search_provider?}` |
 | GET | `/v1/sessions?limit=100&offset=0` | 列表（含消息数/最后消息摘要） |
 | GET | `/v1/sessions/{id}` | 会话 + 消息 + 引用 |
-| GET | `/v1/sessions/{id}/settings` | 轻量读取会话开关（`web_search` 等），不含消息历史 |
-| PATCH | `/v1/sessions/{id}` | 更新标题/模型/提示词/搜索开关 |
+| GET | `/v1/sessions/{id}/settings` | 轻量读取会话开关（`web_search`、`search_provider` 等），不含消息历史 |
+| PATCH | `/v1/sessions/{id}` | 更新标题/模型/提示词/搜索开关/搜索源 |
 | DELETE | `/v1/sessions/{id}` | 级联删除消息与引用，204 |
 | POST | `/v1/sessions/{id}/model` | `{providerKind, providerId, modelName, model}`；切换并持久化，上下文保留 |
 | POST | `/v1/sessions/{id}/prompt` | `{ "profile_id": "…" }` |
@@ -411,7 +413,7 @@ Base URL **严格拼接**：`base.rstrip("/") + "/models"`、`+ "/chat/completio
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/v1/search/status` | 搜索配置/可用性（不触发网络） |
+| GET | `/v1/search/status` | 默认搜索源、运行场景（user/development）与各来源可用性（不触发网络） |
 | GET | `/v1/memory/status` | **Reserved** 插件状态；默认 `unavailable` |
 | POST | `/v1/memory/probe` | 强制健康探测；禁用时立即返回，无网络 |
 

@@ -4,6 +4,11 @@
 
 ### Added
 
+- 联网搜索改为「搜索源选择 + 开关」：工具栏可按会话选择 Bing / DeepSeek / Tavily 等来源，
+  选择持久化到会话；旧会话和未选择时跟随运行场景默认源。
+- 新增 DeepSeek 官方搜索源（`POST /v1/tools/search`）。发行版默认 Bing；
+  开发工作区设置 `OMNI_SEARCH_MODE=development` 即可默认 DeepSeek，并复用已保存的
+  DeepSeek 提供方 Key，无需重复填写。
 - 新增 Bing 网页搜索源（无需 API Key），并作为默认搜索源：Web 页「联网搜索」开关开箱可用。
   发送前会去掉“请/帮我/注明来源”等请求措辞，只保留检索关键词。
 - 新增 `GET /v1/sessions/{id}/settings`：轻量返回会话级 `web_search` 等开关，

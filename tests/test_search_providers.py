@@ -12,7 +12,9 @@ from omninexus.config import CustomSearchConfig, SearchConfig
 from omninexus.search.service import (
     BingProvider,
     BraveProvider,
+    DeepSeekProvider,
     DuckDuckGoProvider,
+    SearchService,
     SearxngProvider,
     TavilyProvider,
 )
@@ -239,6 +241,110 @@ async def test_bing_strips_request_phrasing_from_chinese_query() -> None:
         assert seen[0].url.params["q"] == "科技新闻"
     finally:
         await provider.close()
+
+
+@pytest.mark.asyncio
+async def test_deepseek_search_request_shape_and_parsing(monkeypatch) -> None:
+    monkeypatch.setenv("DEEPSEEK_SEARCH_KEY", "ds-test-secret")
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "results": [
+                    {
+                        "title": "DeepSeek result",
+                        "url": "https://example.com/deepseek",
+                        "snippet": "short",
+                        "summary": "longer model-facing summary",
+                    },
+                    {
+                        "title": "Other",
+                        "url": "https://example.com/other",
+                        "snippet": "other",
+                    },
+                ]
+            },
+        )
+
+    provider = DeepSeekProvider(
+        config(
+            "deepseek",
+            deepseek={
+                "api_key_env": "DEEPSEEK_SEARCH_KEY",
+                "base_url": "https://deepseek.test",
+            },
+        ),
+        transport=make_transport(handler),
+    )
+    try:
+        results = await provider.search("current query", 3)
+        assert len(results) == 2
+        assert results[0].snippet == "longer model-facing summary"
+        assert results[0].source == "deepseek"
+        assert seen[0].url == "https://deepseek.test/v1/tools/search"
+        assert seen[0].headers["authorization"] == "Bearer ds-test-secret"
+        body = json.loads(seen[0].read())
+        assert body == {"query": "current query", "count": 3, "need_content": False}
+        assert "session" not in seen[0].read().decode()
+    finally:
+        await provider.close()
+
+
+@pytest.mark.asyncio
+async def test_deepseek_query_is_clamped_and_reuses_stored_key(monkeypatch) -> None:
+    monkeypatch.delenv("DEEPSEEK_SEARCH_KEY", raising=False)
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(
+            200,
+            json={"results": [{"title": "Hit", "url": "https://example.com/hit", "snippet": "s"}]},
+        )
+
+    provider = DeepSeekProvider(
+        config(
+            "deepseek",
+            deepseek={
+                "api_key_env": "DEEPSEEK_SEARCH_KEY",
+                "base_url": "https://api.deepseek.com/v1",
+            },
+        ),
+        transport=make_transport(handler),
+        key_resolver=lambda: "stored-provider-key",
+    )
+    try:
+        assert provider.configured is True
+        await provider.search("x" * 200, 3)
+        body = json.loads(seen[0].read())
+        assert len(body["query"]) == 128
+        assert seen[0].url == "https://api.deepseek.com/v1/tools/search"
+        assert seen[0].headers["authorization"] == "Bearer stored-provider-key"
+    finally:
+        await provider.close()
+
+
+def test_development_mode_defaults_to_deepseek() -> None:
+    service = SearchService(
+        SearchConfig(enabled=True, mode="development", top_k=3),
+        deepseek_key=lambda: "stored-provider-key",
+    )
+    status = service.status()
+    assert status["mode"] == "development"
+    assert status["provider"] == "deepseek"
+    assert status["available"] is True
+    assert {item["id"] for item in status["providers"]} >= {"bing", "deepseek"}
+    assert next(item for item in status["providers"] if item["id"] == "deepseek")["available"]
+
+
+def test_user_mode_defaults_to_bing() -> None:
+    service = SearchService(SearchConfig(enabled=True, mode="user", top_k=3))
+    status = service.status()
+    assert status["provider"] == "bing"
+    assert status["available"] is True
 
 
 def test_custom_search_config_requires_endpoint() -> None:

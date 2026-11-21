@@ -2,15 +2,15 @@
 
 - 版本：OmniNexus 0.3.4（安全修复 + 跨仓库契约）
 - 任务书：v1.1 + 自定义提供方需求；外部记忆管线仍为 Reserved
-- 测试日期：2026-11-07
+- 测试日期：2026-11-22
 - 环境：Windows 11（amd64），Python 3.13.9，pytest 8.x，httpx MockTransport，SQLite 3
-- 真实付费厂商：**未调用**（无密钥，CI 也不调用）
+- 真实付费厂商：单元测试**未调用**；2026-11-22 手工验证调用 DeepSeek 官方搜索与模型，确认引用链路
 - 测试数据：临时目录，运行后删除；仓库不含对话/日志/数据库/测试人格
 
 ## 1. 结果摘要
 
 ```text
-119 passed
+132 passed
 ruff check: All checks passed
 coverage: 81% statements/branches (见 §9)
 ```
@@ -38,7 +38,8 @@ coverage: 81% statements/branches (见 §9)
 | `test_gateway.py` | 重试/回退/超时/限流、切换、能力路由/降级、全失败 |
 | `test_contract.py` | SSE 帧、JSON 精确字段、幂等、输入兼容、校验 |
 | `test_search.py` | 只发当前查询、引用、搜索失败不阻断、默认禁用 |
-| `test_search_providers.py` | Bing/Tavily/Brave/SearXNG/DuckDuckGo 请求形状与解析 |
+| `test_search_providers.py` | Bing/DeepSeek/Tavily/Brave/SearXNG/DuckDuckGo 请求形状与解析 |
+| `test_search_provider_selection.py` | 会话级搜索源覆盖默认值、持久化、非法源 422、失败不阻断回答 |
 | `test_memory_reserved.py` | 禁用零影响、健康/查询/写回、超时、熔断、直接调用 |
 | `test_provider_adapters.py` | Anthropic/Gemini/Cohere 原生 SSE + 图片编码 + 401 |
 | `test_custom_providers.py` | 自定义提供方 CRUD、Key 加密/掩码、三级测试、多模态探测、严格 URL、默认/删除/禁用、导入导出、迁移、日志脱敏 |

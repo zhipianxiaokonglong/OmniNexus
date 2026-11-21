@@ -92,6 +92,19 @@ async def _validate_profile(request: Request, profile_id: str) -> None:
     await request.app.state.prompts.get_profile(profile_id)
 
 
+def _validate_search_provider(request: Request, provider: str | None) -> None:
+    if provider is None:
+        return
+    allowed = set(request.app.state.search.provider_names()) | {"none"}
+    if provider not in allowed:
+        raise OmniError(
+            ErrorCode.INVALID_INPUT,
+            "未知的联网搜索源。",
+            status_code=422,
+            details={"search_provider": provider, "allowed": sorted(allowed)},
+        )
+
+
 @router.post("/events", summary="Process one upstream event")
 async def create_event(request: Request, event: InboundEvent) -> Response:
     orchestrator = _orchestrator(request)
@@ -145,6 +158,7 @@ async def create_session(request: Request, body: SessionCreate) -> dict[str, Any
     )
     profile_id = body.prompt_profile or config.prompts.default_profile
     await _validate_profile(request, profile_id)
+    _validate_search_provider(request, body.search_provider)
     session_id = str(uuid.uuid4())
     now = iso_now()
     record = SessionRecord(
@@ -156,6 +170,7 @@ async def create_session(request: Request, body: SessionCreate) -> dict[str, Any
         model_name=model_name,
         prompt_profile=profile_id,
         web_search=body.web_search,
+        search_provider=body.search_provider,
         created_at=now,
         updated_at=now,
     )
@@ -187,6 +202,7 @@ async def get_session_settings(request: Request, session_id: str) -> dict[str, A
     return {
         "session_id": session.id,
         "web_search": session.web_search,
+        "search_provider": session.search_provider,
         "model": session.model,
         "prompt_profile": session.prompt_profile,
     }
@@ -219,6 +235,8 @@ async def update_session(request: Request, session_id: str, body: SessionUpdate)
         )
     if "prompt_profile" in fields:
         await _validate_profile(request, fields["prompt_profile"])
+    if "search_provider" in fields:
+        _validate_search_provider(request, fields["search_provider"])
     if not fields:
         return {"session": (await request.app.state.sessions.get(session_id)).model_dump()}
     record = await request.app.state.sessions.update(session_id, fields)

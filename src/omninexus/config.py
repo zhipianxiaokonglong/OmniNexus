@@ -169,23 +169,48 @@ class CustomSearchConfig(BaseModel):
     auth_scheme: str = "Bearer"
 
 
+class DeepSeekSearchConfig(BaseModel):
+    api_key_env: str = "DEEPSEEK_API_KEY"
+    base_url: str = "https://api.deepseek.com"
+
+
+SearchProviderName = Literal[
+    "none", "tavily", "brave", "searxng", "duckduckgo", "bing", "deepseek", "custom"
+]
+
+
 class SearchConfig(BaseModel):
-    # 默认使用 Bing 网页搜索：无需 API Key，开箱可用。
+    # 发行版（用户端）默认 Bing：无需 API Key，开箱可用。
+    # 开发工作区可用 search.mode: development（或 OMNI_SEARCH_MODE）切到 DeepSeek。
     # 会话/请求仍需显式打开 web_search，才会真的发出查询。
     enabled: bool = True
-    provider: Literal["none", "tavily", "brave", "searxng", "duckduckgo", "bing", "custom"] = "bing"
+    mode: Literal["user", "development"] = "user"
+    provider: SearchProviderName = "bing"
+    development_provider: SearchProviderName = "deepseek"
     top_k: int = 5
     timeout_s: float = 10.0
     max_query_chars: int = 256
     tavily: TavilyConfig = Field(default_factory=TavilyConfig)
     brave: BraveConfig = Field(default_factory=BraveConfig)
     searxng: SearxngConfig = Field(default_factory=SearxngConfig)
+    deepseek: DeepSeekSearchConfig = Field(default_factory=DeepSeekSearchConfig)
     custom: CustomSearchConfig = Field(default_factory=CustomSearchConfig)
+
+    @property
+    def default_provider(self) -> str:
+        return self.development_provider if self.mode == "development" else self.provider
 
     @model_validator(mode="after")
     def _check_provider(self) -> SearchConfig:
         if self.enabled and self.provider == "custom" and not self.custom.endpoint:
             raise ValueError("search.provider=custom requires search.custom.endpoint")
+        if (
+            self.enabled
+            and self.mode == "development"
+            and self.development_provider == "custom"
+            and not self.custom.endpoint
+        ):
+            raise ValueError("search.development_provider=custom requires search.custom.endpoint")
         if self.enabled and self.provider != "none" and not 1 <= self.top_k <= 10:
             raise ValueError("search.top_k must be between 1 and 10")
         return self
@@ -432,6 +457,14 @@ def load_config(path: str | Path | None = None) -> AppConfig:
         config.memory.base_url = os.environ["OMNI_MEMORY_BASE_URL"].rstrip("/")
     if os.environ.get("SEARXNG_BASE_URL"):
         config.search.searxng.base_url = os.environ["SEARXNG_BASE_URL"].rstrip("/")
+    search_mode = os.environ.get("OMNI_SEARCH_MODE", "").strip().lower()
+    if search_mode:
+        if search_mode in {"development", "dev"}:
+            config.search.mode = "development"
+        elif search_mode in {"user", "release", "production", "prod"}:
+            config.search.mode = "user"
+        else:
+            raise ConfigError("OMNI_SEARCH_MODE must be one of development/dev/user/release")
     if os.environ.get("OMNI_MEMORY_ENABLED", "").lower() in {"1", "true", "yes", "on"}:
         config.memory.enabled = True
     if os.environ.get("OMNI_ENABLE_ECHO", "").lower() in {"1", "true", "yes", "on"}:

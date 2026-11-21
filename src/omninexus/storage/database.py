@@ -27,7 +27,7 @@ from omninexus.logging import get_logger
 log = get_logger("storage")
 T = TypeVar("T")
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     model_name TEXT,
     prompt_profile TEXT,
     web_search INTEGER NOT NULL DEFAULT 0,
+    search_provider TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     metadata TEXT NOT NULL DEFAULT '{}'
@@ -158,10 +159,12 @@ class Database:
                 conn.execute("PRAGMA journal_mode = WAL")
                 conn.executescript(_SCHEMA)
                 # v1 -> v2: additive session provider columns.
+                # v2 -> v3: per-session search source.
                 for column, ddl in (
                     ("provider_kind", "TEXT"),
                     ("provider_id", "TEXT"),
                     ("model_name", "TEXT"),
+                    ("search_provider", "TEXT"),
                 ):
                     existing = {row["name"] for row in conn.execute("PRAGMA table_info(sessions)")}
                     if column not in existing:
@@ -231,8 +234,8 @@ class Database:
         await self.execute(
             """INSERT INTO sessions(id, title, model, provider_kind, provider_id,
                                    model_name, prompt_profile, web_search,
-                                   created_at, updated_at, metadata)
-               VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                   search_provider, created_at, updated_at, metadata)
+               VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 session.id,
                 session.title,
@@ -242,6 +245,7 @@ class Database:
                 session.model_name,
                 session.prompt_profile,
                 1 if session.web_search else 0,
+                session.search_provider,
                 session.created_at,
                 session.updated_at,
                 json.dumps(session.metadata, ensure_ascii=False),
@@ -280,6 +284,7 @@ class Database:
             "model_name",
             "prompt_profile",
             "web_search",
+            "search_provider",
             "updated_at",
             "metadata",
         }
@@ -432,6 +437,7 @@ def _row_to_session(row: sqlite3.Row) -> SessionRecord:
         model_name=row["model_name"],
         prompt_profile=row["prompt_profile"],
         web_search=bool(row["web_search"]),
+        search_provider=row["search_provider"],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
         metadata=json.loads(row["metadata"] or "{}"),

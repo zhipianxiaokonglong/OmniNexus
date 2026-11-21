@@ -52,6 +52,7 @@ class SessionService:
         provider_kind: str | None = None,
         provider_id: str | None = None,
         model_name: str | None = None,
+        search_provider: str | None = None,
     ) -> tuple[SessionRecord, bool]:
         if session_id:
             existing = await self.db.get_session(session_id)
@@ -78,6 +79,7 @@ class SessionService:
             provider_id=provider_id,
             model_name=model_name,
             prompt_profile=prompt_profile or self.config.prompts.default_profile,
+            search_provider=search_provider,
             created_at=now,
             updated_at=now,
         )

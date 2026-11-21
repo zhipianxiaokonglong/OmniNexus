@@ -25,6 +25,10 @@ from omninexus.config import (
 
 @pytest.fixture(autouse=True)
 def _keys(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Tests must never inherit a developer's local `.env` (for example a
+    # machine-local OMNI_SEARCH_MODE=development), or defaults depend on who
+    # runs the suite. Individual tests opt in with monkeypatch.setenv.
+    monkeypatch.setattr("omninexus.config.load_dotenv", lambda *args, **kwargs: None)
     for name in (
         "ALPHA_KEY",
         "BETA_KEY",

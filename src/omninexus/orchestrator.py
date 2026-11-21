@@ -142,9 +142,7 @@ class Orchestrator:
                     requested_session_id = str(uuid.UUID(legacy_value.strip()))
                     legacy_session_id = True
                 except ValueError:
-                    log.warning(
-                        "metadata_session_id_invalid event_id=%s", str(event.event_id)
-                    )
+                    log.warning("metadata_session_id_invalid event_id=%s", str(event.event_id))
         normalized = NormalizedInput(
             event_id=str(event.event_id),
             session_id=requested_session_id,
@@ -180,6 +178,7 @@ class Orchestrator:
             provider_kind=defaults.provider_kind,
             provider_id=defaults.provider_id,
             model_name=defaults.model,
+            search_provider=_search_provider(metadata.get("search_provider")),
         )
         normalized.session_created = created
         if created and not normalized.session_id:
@@ -205,10 +204,9 @@ class Orchestrator:
                 # Only legacy sessions (created before 0.3.1, split fields NULL)
                 # are recovery candidates. Sessions explicitly created with a
                 # model keep it, even when that provider is later disabled.
-                can_recover = (
-                    not (session.provider_kind and session.provider_id and session.model_name)
-                    and not await self.db.has_assistant_message(session.id)
-                )
+                can_recover = not (
+                    session.provider_kind and session.provider_id and session.model_name
+                ) and not await self.db.has_assistant_message(session.id)
                 default_usable = await self.providers.validate_target(
                     defaults.provider_kind, defaults.provider_id, defaults.model
                 )
@@ -298,6 +296,9 @@ class Orchestrator:
             await self.prompts.get_profile(profile_id)  # 404 if unknown
 
         web_search_requested = _as_bool(metadata.get("web_search", session.web_search))
+        search_provider = (
+            _search_provider(metadata.get("search_provider")) or session.search_provider
+        )
 
         plan = self.gateway.plan(requested_model, parts)
         output_event_id = str(uuid.uuid4())
@@ -330,7 +331,7 @@ class Orchestrator:
             ]
 
         memory_result = await self._query_memory(text, session.id)
-        search_outcome = await self._query_search(text, web_search_requested)
+        search_outcome = await self._query_search(text, web_search_requested, search_provider)
 
         variables = self.prompts.safe_variables(
             {
@@ -490,27 +491,26 @@ class Orchestrator:
             log.warning("memory_query_failed type=%s", type(exc).__name__)
             return MemoryQueryResult(available=False, reason="error")
 
-    async def _query_search(self, text: str, requested: bool) -> SearchOutcome:
-        if not requested or not text or not self.search.available:
+    async def _query_search(
+        self, text: str, requested: bool, provider: str | None = None
+    ) -> SearchOutcome:
+        provider_name = provider or self.config.search.default_provider
+        if not requested or not text or not self.config.search.enabled:
             return SearchOutcome(
                 available=False,
                 reason="disabled" if not requested else "unavailable",
-                provider=self.config.search.provider,
+                provider=provider_name,
             )
         try:
             timeout = self.config.search.timeout_s + 2
             async with asyncio.timeout(timeout):
-                return await self.search.search(text)
+                return await self.search.search(text, provider=provider)
         except TimeoutError:
             log.warning("search_timeout")
-            return SearchOutcome(
-                available=False, reason="timeout", provider=self.config.search.provider
-            )
+            return SearchOutcome(available=False, reason="timeout", provider=provider_name)
         except Exception as exc:
             log.warning("search_failed type=%s", type(exc).__name__)
-            return SearchOutcome(
-                available=False, reason="error", provider=self.config.search.provider
-            )
+            return SearchOutcome(available=False, reason="error", provider=provider_name)
 
     def _budget_memory_items(self, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Reserved plugin packaging: cap injected memory by a token budget."""
@@ -740,9 +740,7 @@ class Orchestrator:
 
         citations = self._query_citations(prepared)
         final_content = (
-            append_citations(text, citations)
-            if self.config.gateway.citations_in_content
-            else text
+            append_citations(text, citations) if self.config.gateway.citations_in_content else text
         )
         # Classify the answer itself; any source appendix must not turn a prose
         # answer into "list" or a code answer into "mixed".
@@ -897,6 +895,13 @@ def _as_bool(value: Any) -> bool:
     if isinstance(value, str):
         return value.strip().lower() in {"1", "true", "yes", "on"}
     return bool(value)
+
+
+def _search_provider(value: Any) -> str | None:
+    if not isinstance(value, str):
+        return None
+    cleaned = value.strip()[:32]
+    return cleaned or None
 
 
 def _error_from_frame(data: dict[str, Any]) -> OmniError:

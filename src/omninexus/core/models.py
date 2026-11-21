@@ -279,6 +279,7 @@ class SessionRecord(BaseModel):
     model_name: str | None = None
     prompt_profile: str | None = None
     web_search: bool = False
+    search_provider: str | None = None
     created_at: str
     updated_at: str
     metadata: dict[str, Any] = Field(default_factory=dict)

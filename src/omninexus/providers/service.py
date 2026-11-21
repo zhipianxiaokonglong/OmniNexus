@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import urlparse
 
 from omninexus.config import AppConfig
 from omninexus.core.models import SessionRecord
@@ -41,6 +42,22 @@ class ProviderService:
 
     def get_custom(self, provider_id: str) -> CustomProviderSnapshot | None:
         return self._snapshots.get(provider_id)
+
+    def deepseek_api_key(self) -> str | None:
+        """复用已保存的 DeepSeek 提供方密钥给官方搜索。
+
+        DeepSeek 的 Search API 与模型接口共用同一账号 Key。开发机通常把 Key
+        存在自定义提供方里，没有必要让用户再填一遍；这里只读取内存中的
+        快照，密钥不会出现在任何 API 响应或日志里。
+        """
+        for snapshot in self._snapshots.values():
+            provider = snapshot.provider
+            if not provider.enabled or not snapshot.api_key:
+                continue
+            host = urlparse(provider.base_url).hostname or ""
+            if host == "api.deepseek.com" or host.endswith(".deepseek.com"):
+                return snapshot.api_key
+        return None
 
     def custom_model(self, provider_id: str, model_name: str) -> CustomModelRecord | None:
         snapshot = self._snapshots.get(provider_id)
