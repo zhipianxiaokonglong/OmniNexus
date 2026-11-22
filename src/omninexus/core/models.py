@@ -57,11 +57,31 @@ class OutputTags(BaseModel):
     emotion: str = Field(description="Stable emotion label, see Emotion contract v2")
     type: str = Field(description="Content type: text|code|list|table|json|mixed")
     intent: str = Field(description="reply|tool|linkage")
+    # Optional additive hint. The local lexicons cannot reliably express how
+    # strongly a long answer should be performed; consumers may ignore it.
+    intensity: float | None = Field(default=None, ge=0.0, le=1.0)
+    # Optional paragraph-level anchors. Consumers that cannot render them must
+    # ignore them; they are never required for contract compatibility.
+    prosody: list[SpeechAnchor] | None = None
 
     @field_validator("emotion")
     @classmethod
     def _normalize_emotion(cls, value: str) -> str:
         return normalize_emotion(value)
+
+
+class SpeechAnchor(BaseModel):
+    paragraph: int = Field(ge=0)
+    emotion: str
+    intensity: float | None = Field(default=None, ge=0.0, le=1.0)
+
+    @field_validator("emotion")
+    @classmethod
+    def _normalize_emotion(cls, value: str) -> str:
+        return normalize_emotion(value)
+
+
+OutputTags.model_rebuild()
 
 
 class OutputEvent(BaseModel):

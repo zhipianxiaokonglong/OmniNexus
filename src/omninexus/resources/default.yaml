@@ -52,6 +52,19 @@ prompts:
   max_template_chars: 32000
   allow_custom_profiles: true
 
+tagging:
+  # Optional side-channel emotion refinement. It never uses the chat persona,
+  # prompt profile or conversation history; only the current answer is sent.
+  # Disabled by default so local models are not called twice per turn.
+  enabled: false
+  min_chars: 240
+  max_chars: 2000
+  timeout_s: 3
+  max_tokens: 80
+  confidence_threshold: 0.55
+  max_concurrency: 1
+  anchors_enabled: false
+
 memory:
   # Reserved for future use. The external memory pipeline is NOT part of this
   # release: this adapter is disabled by default and the formal memory mechanism

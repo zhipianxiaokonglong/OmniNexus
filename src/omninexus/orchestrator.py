@@ -44,6 +44,7 @@ from omninexus.sessions.service import (
     context_budget,
 )
 from omninexus.storage.database import Database
+from omninexus.tagging import AuxiliaryTagger
 
 log = get_logger("orchestrator")
 
@@ -98,6 +99,7 @@ class Orchestrator:
         memory: MemoryPlugin,
         search: SearchService,
         provider_service: ProviderService,
+        tagger: AuxiliaryTagger | None = None,
     ) -> None:
         self.config = config
         self.providers = provider_service
@@ -107,6 +109,7 @@ class Orchestrator:
         self.sessions = sessions
         self.memory = memory
         self.search = search
+        self.tagger = tagger
         self.context = ContextBuilder(config)
         self._background: set[asyncio.Task[Any]] = set()
 
@@ -537,6 +540,7 @@ class Orchestrator:
             used_search=bool(prepared.search_outcome.results),
             used_memory=bool(prepared.memory_result.items),
             fallback_used=prepared.plan.fallback_used,
+            anchors=self.config.tagging.anchors_enabled,
         ).tags
 
     def _meta(self, prepared: PreparedTurn) -> dict[str, Any]:
@@ -745,6 +749,8 @@ class Orchestrator:
         # Classify the answer itself; any source appendix must not turn a prose
         # answer into "list" or a code answer into "mixed".
         answer_tags = self._tags(text, prepared)
+        if self.tagger is not None:
+            answer_tags = await self.tagger.refine(text, answer_tags, prepared.plan)
         output = OutputEvent(
             event_id=prepared.output_event_id,
             session_id=prepared.session.id,

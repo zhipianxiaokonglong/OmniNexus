@@ -222,6 +222,24 @@ class PromptConfig(BaseModel):
     allow_custom_profiles: bool = True
 
 
+class TaggingConfig(BaseModel):
+    """Optional side-channel emotion refinement.
+
+    This is deliberately *not* part of the main chat prompt/history. It uses the
+    same model plan with a separate, ephemeral request containing only the
+    current answer text.
+    """
+
+    enabled: bool = False
+    min_chars: int = Field(default=240, ge=0, le=20000)
+    max_chars: int = Field(default=2000, ge=1, le=20000)
+    timeout_s: float = Field(default=3.0, gt=0, le=30)
+    max_tokens: int = Field(default=80, ge=8, le=512)
+    confidence_threshold: float = Field(default=0.55, ge=0, le=1)
+    max_concurrency: int = Field(default=1, ge=1, le=4)
+    anchors_enabled: bool = False
+
+
 class ProviderConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     type: Literal["openai", "anthropic", "gemini", "cohere", "echo"] = "openai"
@@ -308,6 +326,7 @@ class AppConfig(BaseModel):
     memory: MemoryConfig = Field(default_factory=MemoryConfig)
     search: SearchConfig = Field(default_factory=SearchConfig)
     prompts: PromptConfig = Field(default_factory=PromptConfig)
+    tagging: TaggingConfig = Field(default_factory=TaggingConfig)
     providers: dict[str, ProviderConfig] = Field(default_factory=dict)
     models: list[ModelConfig] = Field(default_factory=list)
 
@@ -471,6 +490,8 @@ def load_config(path: str | Path | None = None) -> AppConfig:
         echo = config.providers.get("echo")
         if echo:
             echo.enabled = True
+    if os.environ.get("OMNI_TAGGING_ENABLED", "").lower() in {"1", "true", "yes", "on"}:
+        config.tagging.enabled = True
     if os.environ.get("OMNI_ENABLE_LOCAL", "").lower() in {"1", "true", "yes", "on"}:
         for local_name in ("ollama", "lmstudio", "vllm", "llamacpp"):
             provider = config.providers.get(local_name)

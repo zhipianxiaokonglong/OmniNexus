@@ -117,7 +117,9 @@ JSON 模式返回单个对象；SSE 模式的 `delta` 与 `final` 帧数据也�
   "tags": {
     "emotion": "neutral",
     "type": "text",
-    "intent": "reply"
+    "intent": "reply",
+    "intensity": 0.45,
+    "prosody": null
   }
 }
 ```
@@ -131,6 +133,8 @@ JSON 模式返回单个对象；SSE 模式的 `delta` 与 `final` 帧数据也�
 | `tags.emotion` | string | Contract v2：neutral, joy, excitement, comfort, tenderness, calm, sadness, apology, encouragement, surprise, frustration, anger；旧 `fear→sadness`、`confusion→frustration`、`gratitude→joy` |
 | `tags.type` | string | text, code, list, table, json, mixed |
 | `tags.intent` | string | reply, tool, linkage |
+| `tags.intensity` | number? | 可选 0–1；本地确定性强度提示，旧消费方可忽略 |
+| `tags.prosody` | array? | 可选段落级锚点 `{paragraph, emotion, intensity}`；默认 `null`，仅 `tagging.anchors_enabled=true` 时生成 |
 
 `intent=tool` 表示本轮实际使用了搜索结果；`linkage` 表示实际注入了保留记忆插件条目；否则 `reply`。
 

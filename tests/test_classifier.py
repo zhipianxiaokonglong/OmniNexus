@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from omninexus.core.classifier import classify, classify_emotion, classify_type
+from omninexus.core.classifier import classify, classify_emotion, classify_type, emotion_profile
 from omninexus.core.emotions import (
     EMOTION_CONTRACT_VERSION,
     LEGACY_EMOTION_ALIASES,
@@ -48,6 +48,43 @@ def test_new_emotion_categories() -> None:
         Emotion.COMFORT.value,
         Emotion.TENDERNESS.value,
     }
+    assert classify_emotion("别难过，我在。") in {
+        Emotion.COMFORT.value,
+        Emotion.CALM.value,
+    }
+
+
+def test_technical_long_text_does_not_default_to_frustration() -> None:
+    text = (
+        "这段接口测试说明幂等性：同一个请求重复执行时，数据库唯一约束、事务和缓存"
+        "需要保证不会重复写入。失败重试、错误码和日志都属于正常测试场景；"
+        "并发请求下也应返回一致结果。"
+    )
+    label, intensity, confidence = emotion_profile(text)
+    assert label != Emotion.FRUSTRATION.value
+    assert 0.0 <= intensity <= 1.0
+    assert 0.0 <= confidence <= 1.0
+
+
+def test_emotion_profile_returns_intensity() -> None:
+    label, intensity, confidence = emotion_profile("今天真的很开心，太好了！")
+    assert label == Emotion.JOY.value
+    assert 0.0 <= intensity <= 1.0
+    assert 0.0 <= confidence <= 1.0
+
+
+def test_optional_paragraph_anchors_are_bounded() -> None:
+    text = (
+        "今天真的很难过，什么都不想做，心里很堵。\n\n"
+        "不过你已经很努力了，别放弃，相信你一定能慢慢走出来。\n\n"
+        "谢谢你愿意告诉我，我会一直在这里。"
+    )
+    tags = classify(text, anchors=True).tags
+    assert tags.intensity is not None
+    assert tags.prosody is None or len(tags.prosody) <= 3
+    for anchor in tags.prosody or []:
+        assert 0 <= anchor.paragraph < 3
+        assert 0.0 <= (anchor.intensity or 0.5) <= 1.0
 
 
 def test_content_types() -> None:
@@ -68,6 +105,7 @@ def test_intent_flags() -> None:
 def test_output_shape() -> None:
     result = classify("这是一段普通回答。")
     shaped = result.tags.model_dump()
-    assert set(shaped) == {"emotion", "type", "intent"}
+    assert set(shaped) == {"emotion", "type", "intent", "intensity", "prosody"}
     assert shaped["emotion"] in {item.value for item in Emotion}
     assert shaped["type"] in {item.value for item in ContentType}
+    assert 0.0 <= shaped["intensity"] <= 1.0

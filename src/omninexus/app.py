@@ -34,6 +34,7 @@ from omninexus.providers.store import CustomProviderStore
 from omninexus.search.service import SearchService
 from omninexus.sessions.service import SessionService
 from omninexus.storage.database import Database
+from omninexus.tagging import AuxiliaryTagger
 
 log = get_logger("app")
 _STATIC = Path(__file__).parent / "static"
@@ -126,6 +127,7 @@ def create_app(
         transport=search_transport or transport,
         deepseek_key=provider_service.deepseek_api_key,
     )
+    tagger = AuxiliaryTagger(gateway, config.tagging)
     orchestrator = Orchestrator(
         config=config,
         db=db,
@@ -135,6 +137,7 @@ def create_app(
         memory=memory,
         search=search,
         provider_service=provider_service,
+        tagger=tagger,
     )
 
     @asynccontextmanager

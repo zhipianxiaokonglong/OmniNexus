@@ -66,7 +66,7 @@ async def test_sse_event_contract(tmp_path) -> None:
         assert final["session_id"] == meta["session_id"]
         assert final["stream"] is False
         assert final["content"] == "streamed answer in parts"
-        assert set(final["tags"]) == {"emotion", "type", "intent"}
+        assert set(final["tags"]) == {"emotion", "type", "intent", "intensity", "prosody"}
         assert all(data["content"] for name, data in events if name == "delta")
         assert all(data["stream"] is True for name, data in events if name == "delta")
         assert {data["event_id"] for name, data in events if name in {"delta", "final"}} == {
@@ -128,7 +128,7 @@ async def test_json_event_has_exact_frozen_shape(tmp_path) -> None:
         assert response.status_code == 200
         payload = response.json()
         assert set(payload) == {"event_id", "session_id", "content", "stream", "tags"}
-        assert set(payload["tags"]) == {"emotion", "type", "intent"}
+        assert set(payload["tags"]) == {"emotion", "type", "intent", "intensity", "prosody"}
         assert payload["stream"] is False
 
 

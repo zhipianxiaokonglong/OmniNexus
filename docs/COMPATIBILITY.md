@@ -49,7 +49,7 @@ SSE meta            → tag_contract
 下游 `OutputEvent` 的必需字段仍是：
 
 ```text
-event_id, session_id, content, stream, tags{emotion,type,intent}
+event_id, session_id, content, stream, tags{emotion,type,intent, intensity?, prosody?}
 ```
 
 0.3.0 的变化：

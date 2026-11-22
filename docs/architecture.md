@@ -176,10 +176,12 @@ prompt_versions(id, profile_id→prompt_profiles, version, system_template,
 
 标签在本地、确定性生成，随每个 `delta` 与 `final` 事件下发：
 
-- `emotion`：joy / sadness / anger / fear / surprise / confusion / frustration / gratitude / neutral
+- `emotion`：neutral / joy / excitement / comfort / tenderness / calm / sadness / apology / encouragement / surprise / frustration / anger
 - `type`：text / code / list / table / json / mixed
 - `intent`：reply / tool / linkage
   - `tool`：本轮实际使用了联网搜索结果
+- `intensity`（可选）：0–1，本地确定性强度提示
+- `prosody`（可选）：最多 3 个段落级情绪锚点；默认关闭
   - `linkage`：本轮实际注入了保留记忆插件的条目
   - `reply`：普通回复
 

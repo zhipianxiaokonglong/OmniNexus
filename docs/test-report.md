@@ -10,7 +10,7 @@
 ## 1. 结果摘要
 
 ```text
-132 passed
+140 passed
 ruff check: All checks passed
 coverage: 81% statements/branches (见 §9)
 ```

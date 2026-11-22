@@ -14,6 +14,11 @@
 - 新增 `GET /v1/sessions/{id}/settings`：轻量返回会话级 `web_search` 等开关，
   供桌面端每轮跟随 Web 页的「联网搜索」设置，不传输消息历史。
 - `test_search_providers.py` 增加 Bing 结果解析、跳转链接还原、空响应重试与关键词归并用例。
+- 输出标签新增可选 `intensity`（0–1）与 `prosody`（最多 3 个段落锚点）；
+  本地分类器改进否定句、技术长文和结尾语气，低置信度回退 neutral。
+- 新增可选 side-channel 情绪精修（`tagging.enabled`，默认关闭）：只发送当前回答，
+  不读取/写入人格提示词、prompt profile 或对话历史；超时/异常自动回退本地分类器。
+- `/v1/health` 的契约清单增加 `optional_tag_fields`。
 
 ## 0.3.4 — 2026-11-11
 

@@ -86,6 +86,7 @@ def contract_manifest(service_version: str, memory_contract_version: str) -> dic
                 "version": EVENT_CONTRACT_VERSION,
                 "required_fields": ["event_id", "session_id", "content", "stream", "tags"],
                 "tag_fields": ["emotion", "type", "intent"],
+                "optional_tag_fields": ["intensity", "prosody"],
                 "content_types": ["text", "code", "list", "table", "json", "mixed"],
                 "intents": ["reply", "tool", "linkage"],
             },
