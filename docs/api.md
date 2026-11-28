@@ -451,7 +451,8 @@ Base URL **严格拼接**：`base.rstrip("/") + "/models"`、`+ "/chat/completio
 OmniNexus 只校验动作是否在白名单内，不解释动作含义。
 
 超时/非法 JSON/低置信度/未知动作只会丢动作或保留确定性标签，不影响 `content`、TTS 和存档。
-远程自定义 URL 默认拒绝发送回答文本；必须显式 `allowRemoteAnswerText=true`。
+任何非 loopback 端点默认拒绝发送回答文本（包括 `inherit` 的远程主模型）；必须显式
+`allowRemoteAnswerText=true`。
 
 ## 8. 提示词接口
 

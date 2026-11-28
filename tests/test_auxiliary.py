@@ -92,6 +92,17 @@ async def test_custom_uses_exact_plan() -> None:
 
 
 @pytest.mark.asyncio
+async def test_inherit_remote_also_requires_consent() -> None:
+    gateway = FakeGateway('{"emotion":"joy","confidence":0.9}')
+    gateway.remote = True
+    director = AuxiliaryDirector(gateway, settings(mode="inherit"))
+    result = await director.enrich("一段回答", base(), main_plan(), ["wave"])
+    assert result.degraded is True
+    assert result.reason == "remote_consent_required"
+    assert gateway.calls == []
+
+
+@pytest.mark.asyncio
 async def test_custom_remote_requires_consent() -> None:
     gateway = FakeGateway('{"emotion":"joy","confidence":0.9}')
     gateway.remote = True

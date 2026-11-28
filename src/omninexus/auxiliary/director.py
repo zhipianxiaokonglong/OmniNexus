@@ -257,13 +257,9 @@ class AuxiliaryDirector:
                     reason="binding_error",
                 )
 
-        # Remote custom endpoints need explicit consent; inherit already uses
-        # the provider the user chose for the conversation itself.
-        if (
-            settings.mode == "custom"
-            and not settings.allow_remote_answer_text
-            and self.binding.is_remote(plan)
-        ):
+        # Any non-loopback endpoint needs explicit consent before the answer
+        # text is sent again, including `inherit` (the main model may be remote).
+        if not settings.allow_remote_answer_text and self.binding.is_remote(plan):
             return AuxiliaryResult(
                 tags=base_tags,
                 actions=[],

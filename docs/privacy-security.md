@@ -87,7 +87,8 @@ LLM 厂商/搜索源/中转服务的数据政策由用户自行评估。使用 O
 - 旁路同样只发送**当前回答文本**（截断到 `max_chars`）和动作白名单；不发送用户输入、persona、
   历史、会话 ID 或 prompt profile。
 - `custom` 模式复用自定义提供方及其加密 Key；`auxiliary` 只存 `provider_ref`，不存 Key。
-- 远程自定义 URL 默认拒绝；必须显式 `allow_remote_answer_text=true`。loopback 地址不受此限制。
+- 任何非 loopback 端点默认拒绝（包括 `inherit` 使用远程主模型）；必须显式
+  `allow_remote_answer_text=true`。
 - 日志只记录模式、耗时、动作数、失败类型（timeout/parse_error 等），不记录回答、提示词或 Key。
 - 动作不写入 `content`、TTS `speech_text` 或会话标题；只写入消息 metadata 的可选 `actions`，
   回放时恢复。

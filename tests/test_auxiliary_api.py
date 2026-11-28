@@ -59,7 +59,7 @@ async def enable_auxiliary(client: httpx.AsyncClient, **overrides) -> dict:
         "actionMinChars": 1,
         "maxChars": 5000,
         "timeoutS": 2,
-        "allowRemoteAnswerText": False,
+        "allowRemoteAnswerText": True,
     }
     payload.update(overrides)
     response = await client.put("/v1/auxiliary", json=payload)

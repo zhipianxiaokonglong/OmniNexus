@@ -27,6 +27,9 @@
 
 失败只丢动作，主回答、标签、TTS、存档不受影响。
 
+任何非 loopback 端点默认拒绝（包括 `inherit` 使用远程主模型）；必须显式
+`allow_remote_answer_text=true`。
+
 ## 3. 配置
 
 `config/default.yaml`：
@@ -70,7 +73,7 @@ auxiliary:
 - 启用开关、三种模式；
 - 绑定模型下拉（来自 `/v1/models`）；
 - 动作/情绪开关、最多动作数、最短字符、超时、置信度、token 上限；
-- `custom` 失败回退主路、远程 URL 发送同意；
+- `custom` 失败回退主路、远程端点发送同意；
 - 「测试旁路」：固定发送 `ping`，显示状态、模式和延迟；
 - 「保存旁路设置」：`PUT /v1/auxiliary`。
 

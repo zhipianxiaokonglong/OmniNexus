@@ -10,7 +10,7 @@
 ## 1. 结果摘要
 
 ```text
-161 passed
+162 passed
 ruff check: All checks passed
 coverage: 81% statements/branches (见 §9)
 ```
@@ -95,6 +95,7 @@ coverage: 81% statements/branches (见 §9)
 | `test_disabled_does_not_call_model` | 关闭时零网络 I/O | PASS |
 | `test_inherit_reuses_main_plan` | inherit 复用主路 plan | PASS |
 | `test_custom_uses_exact_plan` | custom 只调用 `provider_ref` | PASS |
+| `test_inherit_remote_also_requires_consent` | inherit 的远程主模型也需显式同意 | PASS |
 | `test_custom_remote_requires_consent` | 远程 URL 未同意不发文本 | PASS |
 | `test_one_call_returns_tags_and_actions_with_whitelist` | 一次调用同时产出 tags/actions；过滤非白名单/重复 | PASS |
 | `test_invalid_or_low_confidence_keeps_deterministic_tags` | 非法 JSON/低置信度保留确定性标签 | PASS |
