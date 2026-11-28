@@ -802,12 +802,14 @@ class Orchestrator:
         # answer into "list" or a code answer into "mixed".
         answer_tags = self._tags(text, prepared)
         actions: list[AvatarAction] = []
+        auxiliary_meta: dict[str, Any] | None = None
         if self.auxiliary is not None:
             auxiliary = await self.auxiliary.enrich(
                 text, answer_tags, prepared.plan, prepared.allowed_actions
             )
             answer_tags = auxiliary.tags
             actions = auxiliary.actions
+            auxiliary_meta = auxiliary.diagnostics()
             if auxiliary.degraded:
                 log.info(
                     "auxiliary_degraded mode=%s reason=%s event_id=%s",
@@ -831,6 +833,7 @@ class Orchestrator:
             citations=citations,
             tags=answer_tags,
             actions=actions,
+            auxiliary=auxiliary_meta,
         )
         if prepared.search_outcome.results:
             yield StreamFrame(
@@ -882,6 +885,7 @@ class Orchestrator:
         citations: list[Citation],
         tags: OutputTags | None = None,
         actions: list[AvatarAction] | None = None,
+        auxiliary: dict[str, Any] | None = None,
     ) -> None:
         tags = tags or self._tags(content, prepared)
         metadata = {
@@ -897,6 +901,7 @@ class Orchestrator:
             "interrupted": interrupted,
             "tags": tags.model_dump(),
             "actions": [action.model_dump() for action in (actions or [])],
+            "auxiliary": auxiliary or {},
             "usage": usage.as_dict(),
         }
         message = StoredMessage.new(
