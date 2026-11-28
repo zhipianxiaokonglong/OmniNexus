@@ -11,6 +11,7 @@ const S = {
   formModels: [],
   migration: [],
   migrationSelected: new Set(),
+  auxiliary: null,
 };
 
 const MAX_MODELS = 200;
@@ -90,21 +91,24 @@ function allProviders() {
 }
 
 async function load() {
-  const [custom, builtin, models, defaults] = await Promise.all([
+  const [custom, builtin, models, defaults, auxiliary] = await Promise.all([
     api("/v1/custom-providers"),
     api("/v1/providers"),
     api("/v1/models"),
     api("/v1/provider-defaults"),
+    api("/v1/auxiliary"),
   ]);
   S.custom = custom.providers || [];
   S.builtin = builtin.providers || [];
   S.models = models.models || [];
   S.presets = custom.capabilityPresets || {};
   S.defaults = defaults.defaults || null;
+  S.auxiliary = auxiliary.auxiliary || null;
   $("storage-warning").textContent = custom.storageWarning || "";
   renderBuiltins();
   renderCustom();
   renderDefaults();
+  renderAuxiliary();
   await loadMigration();
 }
 
@@ -702,6 +706,148 @@ async function applyMigration() {
   } catch (error) { toast(error.message, true); }
 }
 
+const AUX_REASON_LABELS = {
+  disabled: "未启用",
+  short: "回答太短，已跳过",
+  nothing_to_do: "未启用动作或情绪",
+  remote_consent_required: "需要允许把回答发送到远程 URL",
+  binding_error: "绑定失败",
+  binding_disabled: "旁路已关闭",
+  binding_provider_ref_missing: "未选择旁路提供方",
+  timeout: "超时",
+  parse_error: "返回不是合法 JSON",
+  error: "调用失败",
+  no_main_plan: "主路没有可用模型",
+  NO_PROVIDER_AVAILABLE: "主路没有可用模型",
+  MODEL_UNAVAILABLE: "绑定模型不可用",
+  UNKNOWN_MODEL: "绑定模型不存在",
+};
+
+function renderAuxiliary() {
+  const settings = S.auxiliary || {};
+  $("aux-enabled").checked = Boolean(settings.enabled);
+  $("aux-mode").value = settings.mode || "inherit";
+  $("aux-actions-enabled").checked = settings.actions_enabled !== false;
+  $("aux-emotion-enabled").checked = settings.emotion_enabled !== false;
+  $("aux-max-actions").value = settings.max_actions ?? 2;
+  $("aux-action-min-chars").value = settings.action_min_chars ?? 80;
+  $("aux-min-chars").value = settings.min_chars ?? 240;
+  $("aux-max-chars").value = settings.max_chars ?? 2000;
+  $("aux-timeout").value = settings.timeout_s ?? 2;
+  $("aux-confidence").value = settings.confidence_threshold ?? 0.55;
+  $("aux-action-max-tokens").value = settings.action_max_tokens ?? 160;
+  $("aux-concurrency").value = settings.max_concurrency ?? 1;
+  $("aux-fallback").checked = Boolean(settings.fallback_to_main);
+  $("aux-remote-consent").checked = Boolean(settings.allow_remote_answer_text);
+
+  const select = $("aux-provider-ref");
+  select.innerHTML = "";
+  for (const model of S.models) {
+    const option = document.createElement("option");
+    option.value = model.id;
+    option.textContent = `${model.provider_label || model.provider} / ${model.label || model.model}${
+      model.available ? "" : "（不可用）"
+    }`;
+    option.disabled = !model.available;
+    select.appendChild(option);
+  }
+  if (settings.provider_ref) select.value = settings.provider_ref;
+  else if (S.models.length) select.value = S.models[0].id;
+
+  updateAuxMode();
+}
+
+function updateAuxMode() {
+  const enabled = $("aux-enabled").checked;
+  const mode = $("aux-mode").value;
+  const custom = enabled && mode === "custom";
+  $("aux-ref-field").hidden = !custom;
+  $("aux-provider-ref").disabled = !custom;
+
+  const status = $("aux-status");
+  if (!enabled) {
+    status.textContent = "未启用";
+    status.className = "badge off";
+  } else if (mode === "disabled") {
+    status.textContent = "显式关闭";
+    status.className = "badge off";
+  } else if (mode === "custom") {
+    status.textContent = "独立提供方";
+    status.className = "badge ok";
+  } else {
+    status.textContent = "跟随主路";
+    status.className = "badge ok";
+  }
+}
+
+function auxNumber(id, fallback) {
+  const value = Number($(id).value);
+  return Number.isFinite(value) ? value : fallback;
+}
+
+function collectAuxiliary() {
+  return {
+    enabled: $("aux-enabled").checked,
+    mode: $("aux-mode").value,
+    providerRef: $("aux-provider-ref").value || "",
+    actionsEnabled: $("aux-actions-enabled").checked,
+    emotionEnabled: $("aux-emotion-enabled").checked,
+    maxActions: Math.trunc(auxNumber("aux-max-actions", 2)),
+    actionMinChars: Math.trunc(auxNumber("aux-action-min-chars", 80)),
+    minChars: Math.trunc(auxNumber("aux-min-chars", 240)),
+    maxChars: Math.trunc(auxNumber("aux-max-chars", 2000)),
+    timeoutS: auxNumber("aux-timeout", 2),
+    confidenceThreshold: auxNumber("aux-confidence", 0.55),
+    actionMaxTokens: Math.trunc(auxNumber("aux-action-max-tokens", 160)),
+    maxConcurrency: Math.trunc(auxNumber("aux-concurrency", 1)),
+    fallbackToMain: $("aux-fallback").checked,
+    allowRemoteAnswerText: $("aux-remote-consent").checked,
+  };
+}
+
+async function saveAuxiliary() {
+  const payload = collectAuxiliary();
+  if (payload.enabled && payload.mode === "custom" && !payload.providerRef) {
+    toast("custom 模式需要选择一个旁路模型", true);
+    return;
+  }
+  $("aux-save").disabled = true;
+  try {
+    const data = await api("/v1/auxiliary", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+    S.auxiliary = data.auxiliary || null;
+    renderAuxiliary();
+    $("aux-note").textContent = "旁路设置已保存，下一轮对话生效。";
+    toast("旁路设置已保存");
+  } catch (error) {
+    toast(error.message, true);
+  } finally {
+    $("aux-save").disabled = false;
+  }
+}
+
+async function probeAuxiliary() {
+  $("aux-probe").disabled = true;
+  try {
+    const data = await api("/v1/auxiliary/probe", { method: "POST" });
+    const probe = data.probe || {};
+    const reason = AUX_REASON_LABELS[probe.reason] || probe.reason || "";
+    if (probe.status === "ok") {
+      $("aux-note").textContent = `旁路可用：${probe.mode} · ${probe.latency_ms} ms · ${probe.actions} 个动作`;
+    } else if (probe.status === "disabled") {
+      $("aux-note").textContent = "旁路未启用，未发送任何请求。";
+    } else {
+      $("aux-note").textContent = `旁路不可用：${reason || probe.status}`;
+    }
+  } catch (error) {
+    toast(error.message, true);
+  } finally {
+    $("aux-probe").disabled = false;
+  }
+}
+
 function bind() {
   $("add-provider").addEventListener("click", () => openForm());
   $("close-form").addEventListener("click", () => { $("provider-form-card").hidden = true; });
@@ -714,6 +860,10 @@ function bind() {
   $("import-file").addEventListener("change", (event) => importConfig(event.target.files?.[0]));
   $("refresh-migration").addEventListener("click", loadMigration);
   $("apply-migration").addEventListener("click", applyMigration);
+  $("aux-save").addEventListener("click", saveAuxiliary);
+  $("aux-probe").addEventListener("click", probeAuxiliary);
+  $("aux-enabled").addEventListener("change", updateAuxMode);
+  $("aux-mode").addEventListener("change", updateAuxMode);
   $("provider-base-url").addEventListener("input", updateUrlPreview);
   $("provider-base-url").addEventListener("blur", maybeSuggestV1);
   $("accept-v1").addEventListener("click", () => {

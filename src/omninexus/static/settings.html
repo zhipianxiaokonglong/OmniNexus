@@ -86,6 +86,101 @@
       <div class="empty" id="custom-empty" hidden>还没有自定义提供方。点击右上角“添加自定义提供方”。</div>
     </section>
 
+    <section class="settings-card" id="auxiliary-card">
+      <div class="card-head">
+        <div>
+          <h2>动作旁路 <span class="badge">实验</span></h2>
+          <p>
+            旁路只读取当前回答文本和动作白名单，不读人格、历史、提示词或用户输入。
+            失败只丢动作，不影响主回答、TTS 与存档；默认关闭。
+          </p>
+        </div>
+        <span class="badge off" id="aux-status">未启用</span>
+      </div>
+
+      <div class="form-grid">
+        <label class="field checkbox-line">
+          <input type="checkbox" id="aux-enabled">
+          <span>启用动作旁路</span>
+        </label>
+        <label class="field">
+          <span>模型绑定</span>
+          <select id="aux-mode">
+            <option value="inherit">跟随主路（inherit）</option>
+            <option value="custom">独立提供方（custom）</option>
+            <option value="disabled">显式关闭（disabled）</option>
+          </select>
+        </label>
+
+        <label class="field span-2" id="aux-ref-field">
+          <span>自定义绑定（provider:model）</span>
+          <select id="aux-provider-ref"></select>
+          <small class="field-help">
+            仅 custom 模式使用。旁路只调用这一个模型，不会跨提供方回退；需要回退时显式勾选下方选项。
+          </small>
+        </label>
+
+        <label class="field checkbox-line">
+          <input type="checkbox" id="aux-actions-enabled">
+          <span>生成语义动作</span>
+        </label>
+        <label class="field checkbox-line">
+          <input type="checkbox" id="aux-emotion-enabled">
+          <span>精修情绪标签</span>
+        </label>
+
+        <label class="field">
+          <span>最多动作数</span>
+          <input id="aux-max-actions" type="number" min="0" max="8" value="2">
+        </label>
+        <label class="field">
+          <span>动作最短回答（字符）</span>
+          <input id="aux-action-min-chars" type="number" min="0" max="20000" value="80">
+        </label>
+        <label class="field">
+          <span>旁路最短回答（字符）</span>
+          <input id="aux-min-chars" type="number" min="0" max="20000" value="240">
+        </label>
+        <label class="field">
+          <span>最多读取回答（字符）</span>
+          <input id="aux-max-chars" type="number" min="1" max="20000" value="2000">
+        </label>
+        <label class="field">
+          <span>超时（秒）</span>
+          <input id="aux-timeout" type="number" min="0.1" max="30" step="0.1" value="2">
+        </label>
+        <label class="field">
+          <span>情绪置信度阈值</span>
+          <input id="aux-confidence" type="number" min="0" max="1" step="0.05" value="0.55">
+        </label>
+        <label class="field">
+          <span>动作最大 token</span>
+          <input id="aux-action-max-tokens" type="number" min="8" max="1024" value="160">
+        </label>
+        <label class="field">
+          <span>并发上限</span>
+          <input id="aux-concurrency" type="number" min="1" max="4" value="1">
+        </label>
+
+        <label class="field checkbox-line span-2">
+          <input type="checkbox" id="aux-fallback">
+          <span>custom 失败时回退主路模型（默认关闭，避免静默换模型）</span>
+        </label>
+        <label class="field checkbox-line span-2">
+          <input type="checkbox" id="aux-remote-consent">
+          <span>允许把回答文本发送到远程自定义 URL（默认关闭）</span>
+        </label>
+      </div>
+
+      <div class="form-actions">
+        <button class="secondary" id="aux-probe" type="button">测试旁路</button>
+        <button class="primary" id="aux-save" type="button">保存旁路设置</button>
+      </div>
+      <p class="field-note" id="aux-note">
+        测试旁路只发送固定文本 “ping”，不会发送用户内容。API Key 仍由自定义提供方加密存储。
+      </p>
+    </section>
+
     <section class="settings-card" id="provider-form-card" hidden>
       <div class="card-head">
         <div>

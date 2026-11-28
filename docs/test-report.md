@@ -10,7 +10,7 @@
 ## 1. 结果摘要
 
 ```text
-140 passed
+161 passed
 ruff check: All checks passed
 coverage: 81% statements/branches (见 §9)
 ```
@@ -45,6 +45,8 @@ coverage: 81% statements/branches (见 §9)
 | `test_custom_providers.py` | 自定义提供方 CRUD、Key 加密/掩码、三级测试、多模态探测、严格 URL、默认/删除/禁用、导入导出、迁移、日志脱敏 |
 | `test_privacy.py` | 脱敏、metadata 清理、密钥不出 API、上游正文不回显、运行日志不含对话 |
 | `test_config.py` | 默认禁用、离线 echo、默认配置打包一致、无密钥序列化 |
+| `test_auxiliary.py` | 旁路 disabled 零网络、inherit/custom 绑定、远程同意、白名单/去重/上限、非法 JSON/超时、custom 不回退、prompt 隔离 |
+| `test_auxiliary_api.py` | GET/PUT/probe、actions 契约与回放、独立 custom provider、失败不影响主回答 |
 
 ## 3. 多模型 / 能力协商 / 降级
 
@@ -85,6 +87,25 @@ coverage: 81% statements/branches (见 §9)
 | `test_body_limit_applies_without_content_length` | chunked 超大 body 返回 413 | PASS |
 | `test_non_loopback_bind_is_refused_without_flag` | 非回环绑定拒绝启动 | PASS |
 | `test_stream_error_envelope_matches_json_contract` | SSE 兜底帧 `retryable=false` | PASS |
+
+### 3.5 动作旁路
+
+| 用例 | 断言 | 结果 |
+| --- | --- | --- |
+| `test_disabled_does_not_call_model` | 关闭时零网络 I/O | PASS |
+| `test_inherit_reuses_main_plan` | inherit 复用主路 plan | PASS |
+| `test_custom_uses_exact_plan` | custom 只调用 `provider_ref` | PASS |
+| `test_custom_remote_requires_consent` | 远程 URL 未同意不发文本 | PASS |
+| `test_one_call_returns_tags_and_actions_with_whitelist` | 一次调用同时产出 tags/actions；过滤非白名单/重复 | PASS |
+| `test_invalid_or_low_confidence_keeps_deterministic_tags` | 非法 JSON/低置信度保留确定性标签 | PASS |
+| `test_timeout_keeps_main_answer_tags` | 超时只丢动作 | PASS |
+| `test_prompt_contains_only_answer_and_actions` | prompt 无人格/历史 | PASS |
+| `test_custom_failure_does_not_fall_back_by_default` | custom 失败不回落主模型 | PASS |
+| `test_custom_failure_falls_back_only_when_enabled` | 显式 fallback 才回主路 | PASS |
+| `test_events_emit_actions_and_replay_keeps_them` | final 带 actions；存档/回放保留 | PASS |
+| `test_auxiliary_failure_does_not_change_main_answer` | 旁路失败主回答不变 | PASS |
+| `test_probe_fixed_text_and_disabled_has_no_network` | probe 只发 `ping`；disabled 无网络 | PASS |
+| `test_custom_binding_uses_independent_provider` | 旁路命中独立 custom provider | PASS |
 
 ## 4. 故障注入矩阵
 

@@ -8,7 +8,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -84,6 +84,18 @@ class SpeechAnchor(BaseModel):
 OutputTags.model_rebuild()
 
 
+class AvatarAction(BaseModel):
+    """Optional semantic action emitted by the side-channel director.
+
+    The action id is a consumer-defined token from the request's whitelist; the
+    orchestrator never invents or interprets its meaning.
+    """
+
+    id: str = Field(min_length=1, max_length=32, pattern=r"^[a-z0-9_-]+$")
+    at: Literal["start", "end"] = "start"
+    intensity: float | None = Field(default=None, ge=0.0, le=1.0)
+
+
 class OutputEvent(BaseModel):
     """The frozen downstream event. Do not add required fields."""
 
@@ -92,8 +104,22 @@ class OutputEvent(BaseModel):
     content: str
     stream: bool
     tags: OutputTags
+    # Optional additive field. Older consumers ignore it; it is only populated
+    # on the final frame, never on deltas.
+    actions: list[AvatarAction] | None = None
 
     model_config = ConfigDict(extra="forbid")
+
+    def to_payload(self) -> dict[str, Any]:
+        """Wire payload that omits an absent optional field.
+
+        Old consumers see the exact pre-1.1 shape when the side channel is off;
+        when actions exist the additive field is included.
+        """
+        data = self.model_dump()
+        if data.get("actions") is None:
+            data.pop("actions", None)
+        return data
 
 
 class ContentPart(BaseModel):

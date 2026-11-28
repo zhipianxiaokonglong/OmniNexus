@@ -1,9 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 — 2026-11-28
 
 ### Added
 
+- 新增可选「动作旁路」插件 `AuxiliaryDirector`（默认关闭）：一次调用同时产出情绪标签与
+  语义动作，支持 `inherit`（复用主路）与 `custom`（独立 URL/Key/model，不跨 provider 回退）。
+  - `GET/PUT /v1/auxiliary`、`POST /v1/auxiliary/probe`；设置页新增「动作旁路」卡片。
+  - 入站 `metadata.avatar_actions` 白名单；出站 `final.actions`（可选，旧消费方忽略）。
+  - 只发送当前回答文本 + 动作白名单；远程自定义 URL 需显式同意；失败只丢动作。
+  - 旁路设置写入本机 `app_settings`，不存 Key；`tagging.enabled` 映射为只做情绪精修的 inherit。
+  - Event contract 1.0 → 1.1（新增可选 `actions`）；新增 auxiliary contract 1.0。
+  - 新增 `test_auxiliary.py` / `test_auxiliary_api.py`。
 - 联网搜索改为「搜索源选择 + 开关」：工具栏可按会话选择 Bing / DeepSeek / Tavily 等来源，
   选择持久化到会话；旧会话和未选择时跟随运行场景默认源。
 - 新增 DeepSeek 官方搜索源（`POST /v1/tools/search`）。发行版默认 Bing；

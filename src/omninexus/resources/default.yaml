@@ -65,6 +65,30 @@ tagging:
   max_concurrency: 1
   anchors_enabled: false
 
+auxiliary:
+  # Optional side-channel director: one call returns emotion tags and optional
+  # semantic actions. Disabled by default (zero network I/O when off).
+  #
+  # inherit: reuse the main turn plan (same provider/key/fallbacks)
+  # custom:  use provider_ref exactly, no cross-provider fallback
+  # disabled: explicit off
+  enabled: false
+  mode: inherit
+  provider_ref: ""
+  actions_enabled: true
+  max_actions: 2
+  action_min_chars: 80
+  action_max_tokens: 160
+  emotion_enabled: true
+  confidence_threshold: 0.55
+  min_chars: 240
+  max_chars: 2000
+  timeout_s: 2
+  max_concurrency: 1
+  fallback_to_main: false
+  allow_remote_answer_text: false
+  log_level: info
+
 memory:
   # Reserved for future use. The external memory pipeline is NOT part of this
   # release: this adapter is disabled by default and the formal memory mechanism

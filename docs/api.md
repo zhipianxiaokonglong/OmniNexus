@@ -135,6 +135,7 @@ JSON 模式返回单个对象；SSE 模式的 `delta` 与 `final` 帧数据也�
 | `tags.intent` | string | reply, tool, linkage |
 | `tags.intensity` | number? | 可选 0–1；本地确定性强度提示，旧消费方可忽略 |
 | `tags.prosody` | array? | 可选段落级锚点 `{paragraph, emotion, intensity}`；默认 `null`，仅 `tagging.anchors_enabled=true` 时生成 |
+| `actions` | array? | 可选语义动作 `{id, at, intensity}`；**只在 `final` 出现**，旁路关闭时字段完全省略。`id` 来自请求的 `metadata.avatar_actions` 白名单 |
 
 `intent=tool` 表示本轮实际使用了搜索结果；`linkage` 表示实际注入了保留记忆插件条目；否则 `reply`。
 
@@ -397,6 +398,60 @@ Base URL **严格拼接**：`base.rstrip("/") + "/models"`、`+ "/chat/completio
 ```
 
 `discover-models` 本身仍返回上游全集；设置页只加入剩余容量内的模型，并提示超出数量。
+
+### 7.2 动作旁路（auxiliary）
+
+旁路是可选插件，默认关闭；关闭时不产生任何网络 I/O。它只读取**当前回答文本**与动作白名单，
+不读人格、历史、prompt profile 或用户输入。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/v1/auxiliary` | 读取旁路设置、契约版本、是否已被运行时覆盖 |
+| PUT | `/v1/auxiliary` | 更新设置；写入本机 `app_settings`，立即生效 |
+| POST | `/v1/auxiliary/probe` | 用当前绑定发送固定文本 `ping`，返回延迟/状态；**不发用户内容** |
+
+请求示例（`PUT`）：
+
+```json
+{
+  "enabled": true,
+  "mode": "custom",
+  "providerRef": "custom:<provider-uuid>:<model>",
+  "actionsEnabled": true,
+  "emotionEnabled": true,
+  "maxActions": 2,
+  "actionMinChars": 80,
+  "minChars": 240,
+  "maxChars": 2000,
+  "timeoutS": 2,
+  "confidenceThreshold": 0.55,
+  "fallbackToMain": false,
+  "allowRemoteAnswerText": false
+}
+```
+
+模式：
+
+| mode | 模型 | 失败行为 |
+| --- | --- | --- |
+| `inherit` | 复用主路 `RoutePlan`（同 provider/key/fallback） | 跟随主路 |
+| `custom` | `providerRef` 精确模型，只含一个 candidate | **不跨 provider 回退**；`fallbackToMain=true` 才回主路 |
+| `disabled` | 不调用 | — |
+
+`providerRef` 复用现有自定义提供方：`custom:<provider_uuid>:<model>`；内置模型写 `provider:model`。
+旁路不存 Key，Key 仍由自定义提供方的 AES-GCM 存储管理。
+
+动作白名单从入站事件读取：
+
+```json
+{"metadata": {"avatar_actions": ["comfort", "wave", "nod", "shy"]}}
+```
+
+规则：小写、去重、最多 16 个，只接受 `[a-z0-9_-]`；空列表时仍可做情绪精修，但不生成动作。
+OmniNexus 只校验动作是否在白名单内，不解释动作含义。
+
+超时/非法 JSON/低置信度/未知动作只会丢动作或保留确定性标签，不影响 `content`、TTS 和存档。
+远程自定义 URL 默认拒绝发送回答文本；必须显式 `allowRemoteAnswerText=true`。
 
 ## 8. 提示词接口
 

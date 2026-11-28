@@ -31,8 +31,15 @@ async def test_contract_endpoint_publishes_machine_readable_versions(tmp_path) -
         assert "calm" in emotion["labels"]
 
         event = contracts["event"]
-        assert event["version"] == "1.0"
+        assert event["version"] == "1.1"
         assert set(event["tag_fields"]) == {"emotion", "type", "intent"}
+        assert event["optional_fields"] == ["actions"]
+        assert event["action_fields"] == ["id", "at", "intensity"]
+
+        auxiliary = contracts["auxiliary"]
+        assert auxiliary["version"] == "1.0"
+        assert auxiliary["default_enabled"] is False
+        assert "custom" in auxiliary["modes"]
 
         memory = contracts["memory"]
         assert memory["status"] == "reserved"
@@ -53,7 +60,7 @@ async def test_healthz_exposes_service_and_contract_versions(tmp_path) -> None:
         assert payload["status"] == "ok"
         # Module version and contract version must be distinguishable.
         assert payload["service_version"]
-        assert payload["contract_version"] == "1.0"
+        assert payload["contract_version"] == "1.1"
         assert payload["tag_contract"] == "2"
 
 

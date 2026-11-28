@@ -184,8 +184,23 @@ prompt_versions(id, profile_id→prompt_profiles, version, system_template,
 - `prosody`（可选）：最多 3 个段落级情绪锚点；默认关闭
   - `linkage`：本轮实际注入了保留记忆插件的条目
   - `reply`：普通回复
+- `actions`（可选，仅 `final`）：旁路产出的语义动作 `{id, at, intensity}`；关闭时字段省略
 
 标签是**内容标签**而非安全分类；不替代内容审核。
+
+### 7.1 动作旁路
+
+`AuxiliaryDirector` 是可选插件，默认关闭；关闭时不产生网络 I/O。它的边界：
+
+- 只读当前回答文本 + `metadata.avatar_actions` 白名单；
+- 不读 persona、历史、prompt profile、用户输入；
+- `inherit` 复用主路 plan；`custom` 用 `Gateway.plan_exact()` 只含一个模型，不跨 provider 回退；
+- 一次调用同时产出一组情绪标签和 0..N 个动作；
+- 超时/非法 JSON/低置信度/未知动作只丢动作或保留确定性标签；
+- 动作只写入 `final.actions` 和消息 metadata，不进入正文/TTS；
+- 远程自定义 URL 需显式 `allowRemoteAnswerText`。
+
+详见 [动作旁路](auxiliary.md)。
 
 ## 8. 并发与性能
 

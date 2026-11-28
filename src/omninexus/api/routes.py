@@ -133,7 +133,7 @@ async def create_event(request: Request, event: InboundEvent) -> Response:
 
     result = await orchestrator.run_json(event)
     return JSONResponse(
-        result.output.model_dump(),
+        result.output.to_payload(),
         headers={
             "X-Event-Id": result.output.event_id,
             "X-Session-Id": result.output.session_id,

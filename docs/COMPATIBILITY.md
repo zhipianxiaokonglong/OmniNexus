@@ -4,6 +4,7 @@
 
 | OmniNexus | Event contract | Emotion tag contract | Memory contract | Python |
 | --- | --- | --- | --- | --- |
+| 0.4.0 | **1.1**（新增可选 `actions`） | **2**（12 类） | 1.0（Reserved） | 3.11+ |
 | 0.3.4 | 1.0（字段不变） | **2**（12 类） | 1.0（Reserved） | 3.11+ |
 | 0.3.3 | 1.0（字段不变） | 2（12 类） | 1.0（Reserved） | 3.11+ |
 | 0.3.2 | 1.0（字段不变） | **2**（12 类） | 1.0（Reserved） | 3.11+ |
@@ -44,13 +45,23 @@ SSE / JSON response → X-OmniNexus-Tag-Contract: 2
 SSE meta            → tag_contract
 ```
 
-## 3. Event contract 1.0
+## 3. Event contract 1.1
 
 下游 `OutputEvent` 的必需字段仍是：
 
 ```text
 event_id, session_id, content, stream, tags{emotion,type,intent, intensity?, prosody?}
 ```
+
+1.1 只新增可选字段：
+
+```text
+actions?: [{id, at: start|end, intensity?}]
+```
+
+- 只出现在 `final`，`delta` 不带；
+- 旁路关闭时字段完全省略，旧消费方看到 1.0 形状；
+- 未知可选字段应被忽略；major 不变（1.x），属于 minor 增量。
 
 0.3.0 的变化：
 

@@ -240,6 +240,43 @@ class TaggingConfig(BaseModel):
     anchors_enabled: bool = False
 
 
+class AuxiliaryConfig(BaseModel):
+    """Optional side-channel director (emotion tags + semantic actions).
+
+    This plugin is deliberately isolated from the main chat prompt: it only sees
+    the finished answer and an optional action whitelist. It is disabled by
+    default and can bind either to the main route (``inherit``) or to a saved
+    custom provider (``custom``).
+    """
+
+    enabled: bool = False
+    mode: Literal["inherit", "custom", "disabled"] = "inherit"
+    provider_ref: str = ""
+    actions_enabled: bool = True
+    max_actions: int = Field(default=2, ge=0, le=8)
+    action_min_chars: int = Field(default=80, ge=0, le=20000)
+    action_max_tokens: int = Field(default=160, ge=8, le=1024)
+    emotion_enabled: bool = True
+    confidence_threshold: float = Field(default=0.55, ge=0, le=1)
+    min_chars: int = Field(default=240, ge=0, le=20000)
+    max_chars: int = Field(default=2000, ge=1, le=20000)
+    timeout_s: float = Field(default=2.0, gt=0, le=30)
+    max_concurrency: int = Field(default=1, ge=1, le=4)
+    fallback_to_main: bool = False
+    allow_remote_answer_text: bool = False
+    log_level: str = "info"
+
+    @model_validator(mode="after")
+    def _check(self) -> AuxiliaryConfig:
+        if self.max_chars < self.min_chars:
+            raise ValueError("auxiliary.max_chars must be >= auxiliary.min_chars")
+        if self.enabled and self.mode == "custom" and not self.provider_ref.strip():
+            raise ValueError("auxiliary.mode=custom requires auxiliary.provider_ref")
+        if self.provider_ref and ":" not in self.provider_ref:
+            raise ValueError("auxiliary.provider_ref must look like 'provider:model'")
+        return self
+
+
 class ProviderConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     type: Literal["openai", "anthropic", "gemini", "cohere", "echo"] = "openai"
@@ -327,6 +364,7 @@ class AppConfig(BaseModel):
     search: SearchConfig = Field(default_factory=SearchConfig)
     prompts: PromptConfig = Field(default_factory=PromptConfig)
     tagging: TaggingConfig = Field(default_factory=TaggingConfig)
+    auxiliary: AuxiliaryConfig = Field(default_factory=AuxiliaryConfig)
     providers: dict[str, ProviderConfig] = Field(default_factory=dict)
     models: list[ModelConfig] = Field(default_factory=list)
 
@@ -492,6 +530,10 @@ def load_config(path: str | Path | None = None) -> AppConfig:
             echo.enabled = True
     if os.environ.get("OMNI_TAGGING_ENABLED", "").lower() in {"1", "true", "yes", "on"}:
         config.tagging.enabled = True
+    if os.environ.get("OMNI_AUXILIARY_ENABLED", "").lower() in {"1", "true", "yes", "on"}:
+        config.auxiliary.enabled = True
+        if config.auxiliary.mode == "disabled":
+            config.auxiliary.mode = "inherit"
     if os.environ.get("OMNI_ENABLE_LOCAL", "").lower() in {"1", "true", "yes", "on"}:
         for local_name in ("ollama", "lmstudio", "vllm", "llamacpp"):
             provider = config.providers.get(local_name)

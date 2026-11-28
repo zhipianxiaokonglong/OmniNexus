@@ -72,8 +72,9 @@ def tag_contract() -> dict[str, Any]:
 # Third-party callers validate these. `service_version` is separate on purpose:
 # contract versions only change on breaking wire changes, while the package
 # version changes on every release.
-EVENT_CONTRACT_VERSION = "1.0"
+EVENT_CONTRACT_VERSION = "1.1"
 ERROR_CONTRACT_VERSION = "1.0"
+AUXILIARY_CONTRACT_VERSION = "1.0"
 
 
 def contract_manifest(service_version: str, memory_contract_version: str) -> dict[str, Any]:
@@ -87,8 +88,17 @@ def contract_manifest(service_version: str, memory_contract_version: str) -> dic
                 "required_fields": ["event_id", "session_id", "content", "stream", "tags"],
                 "tag_fields": ["emotion", "type", "intent"],
                 "optional_tag_fields": ["intensity", "prosody"],
+                "optional_fields": ["actions"],
+                "action_fields": ["id", "at", "intensity"],
                 "content_types": ["text", "code", "list", "table", "json", "mixed"],
                 "intents": ["reply", "tool", "linkage"],
+            },
+            "auxiliary": {
+                "version": AUXILIARY_CONTRACT_VERSION,
+                "default_enabled": False,
+                "modes": ["inherit", "custom", "disabled"],
+                "action_fields": ["id", "at", "intensity"],
+                "max_actions": 8,
             },
             "emotion": {
                 "version": EMOTION_CONTRACT_VERSION,

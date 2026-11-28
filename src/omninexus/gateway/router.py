@@ -8,6 +8,7 @@ import time
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 
@@ -261,7 +262,9 @@ class Gateway:
             metadata={"custom": True, "verification": model.verification},
         )
 
-    def _plan_custom(self, model_id: str, parts: list[ContentPart]) -> RoutePlan:
+    def _plan_custom(
+        self, model_id: str, parts: list[ContentPart], *, exact: bool = False
+    ) -> RoutePlan:
         if not self._provider_service:
             raise OmniError(ErrorCode.UNKNOWN_MODEL, "Unknown model id.", status_code=404)
         split = split_custom_ref(model_id)
@@ -298,6 +301,17 @@ class Gateway:
         reason: str | None = None
         notes: list[str] = []
         required = {part.modality for part in parts if part.modality != "text"}
+        if exact:
+            # Auxiliary binding: only the requested model, no capability
+            # rerouting and no fallback candidates.
+            primary = self._custom_model_config(provider_id, chosen)
+            return RoutePlan(
+                requested_model=model_id,
+                primary=primary,
+                candidates=[primary],
+                effective_parts=effective_parts,
+                notes=["exact binding"],
+            )
         if required and not required.issubset(set(chosen.capabilities.input_modalities)):
             alternatives = [
                 item
@@ -438,6 +452,64 @@ class Gateway:
             capability_reason=reason,
             notes=notes,
         )
+
+    def plan_exact(self, ref: str, parts: list[ContentPart] | None = None) -> RoutePlan:
+        """Build a plan containing exactly one model and no fallback chain.
+
+        Used by the auxiliary director so ``custom`` failures cannot silently
+        fall back to another provider (or to the main model).
+        """
+        effective_parts = list(parts or [])
+        if ref.startswith("custom:"):
+            return self._plan_custom(ref, effective_parts, exact=True)
+        model = self.config.model_config_by_id(ref)
+        if model is None:
+            raise OmniError(
+                ErrorCode.UNKNOWN_MODEL,
+                "Unknown auxiliary model id.",
+                status_code=404,
+                details={"model": ref},
+            )
+        provider = self.config.providers.get(model.provider)
+        if provider is None or not provider.is_configured():
+            raise OmniError(
+                ErrorCode.NO_PROVIDER_AVAILABLE,
+                "Auxiliary provider is not configured.",
+                status_code=503,
+                details={"model": ref, "reason": "provider_not_configured"},
+            )
+        return RoutePlan(
+            requested_model=ref,
+            primary=model,
+            candidates=[model],
+            effective_parts=effective_parts,
+            notes=["exact binding"],
+        )
+
+    def plan_is_remote(self, plan: RoutePlan) -> bool:
+        """True when the plan's provider endpoint is not loopback.
+
+        Used for the remote-answer-text consent gate. It exposes no URL or key.
+        """
+        provider_name = plan.primary.provider
+        base_url = ""
+        if provider_name.startswith("custom:"):
+            provider_id = provider_name.removeprefix("custom:")
+            snapshot = (
+                self._provider_service.get_custom(provider_id)
+                if self._provider_service
+                else None
+            )
+            if snapshot:
+                base_url = snapshot.provider.base_url
+        else:
+            provider = self.config.providers.get(provider_name)
+            if provider:
+                base_url = provider.base_url
+        host = (urlparse(base_url).hostname or "").strip().lower()
+        if not host:
+            return False
+        return host not in {"127.0.0.1", "localhost", "::1", "0.0.0.0"}
 
     @staticmethod
     def _adapt_messages(messages: list[LLMMessage], model: ModelConfig) -> list[LLMMessage]:

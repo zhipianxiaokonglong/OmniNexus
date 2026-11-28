@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+from omninexus.auxiliary.plugin import AuxiliaryPlugin
 from omninexus.config import AppConfig
 from omninexus.core.classifier import classify
 from omninexus.core.emotions import tag_contract
 from omninexus.core.models import (
+    AvatarAction,
     Citation,
     InboundEvent,
     NormalizedInput,
@@ -44,9 +47,47 @@ from omninexus.sessions.service import (
     context_budget,
 )
 from omninexus.storage.database import Database
-from omninexus.tagging import AuxiliaryTagger
 
 log = get_logger("orchestrator")
+
+_ACTION_ID = re.compile(r"^[a-z0-9_-]{1,32}$")
+_MAX_ALLOWED_ACTIONS = 16
+
+
+def _allowed_actions(metadata: dict[str, Any]) -> list[str]:
+    """Sanitise the consumer-provided action whitelist from inbound metadata."""
+    raw = metadata.get("avatar_actions")
+    if raw is None:
+        raw = metadata.get("avatarActions")
+    if isinstance(raw, str):
+        raw = [item for item in raw.split(",")]
+    if not isinstance(raw, list):
+        return []
+    result: list[str] = []
+    seen: set[str] = set()
+    for item in raw[:_MAX_ALLOWED_ACTIONS * 2]:
+        if not isinstance(item, str):
+            continue
+        value = item.strip().lower()
+        if not _ACTION_ID.match(value) or value in seen:
+            continue
+        seen.add(value)
+        result.append(value)
+        if len(result) >= _MAX_ALLOWED_ACTIONS:
+            break
+    return result
+
+
+def _stored_actions(value: Any) -> list[AvatarAction]:
+    if not isinstance(value, list):
+        return []
+    actions: list[AvatarAction] = []
+    for item in value[:8]:
+        try:
+            actions.append(AvatarAction.model_validate(item))
+        except (ValueError, TypeError):
+            continue
+    return actions
 
 
 @dataclass(slots=True)
@@ -71,6 +112,7 @@ class PreparedTurn:
     max_tokens: int
     temperature: float
     top_p: float
+    allowed_actions: list[str] = field(default_factory=list)
     replay: StoredMessage | None = None
     dropped_messages: int = 0
     session_created: bool = False
@@ -99,7 +141,7 @@ class Orchestrator:
         memory: MemoryPlugin,
         search: SearchService,
         provider_service: ProviderService,
-        tagger: AuxiliaryTagger | None = None,
+        auxiliary: AuxiliaryPlugin | None = None,
     ) -> None:
         self.config = config
         self.providers = provider_service
@@ -109,7 +151,7 @@ class Orchestrator:
         self.sessions = sessions
         self.memory = memory
         self.search = search
-        self.tagger = tagger
+        self.auxiliary = auxiliary
         self.context = ContextBuilder(config)
         self._background: set[asyncio.Task[Any]] = set()
 
@@ -377,6 +419,7 @@ class Orchestrator:
             max_tokens=max_tokens,
             temperature=self.config.gateway.temperature,
             top_p=self.config.gateway.top_p,
+            allowed_actions=_allowed_actions(metadata),
             dropped_messages=built.dropped_messages,
             session_created=created,
             legacy_session_id=normalized.legacy_session_id,
@@ -449,12 +492,14 @@ class Orchestrator:
                 used_search=bool(metadata.get("search_used")),
                 used_memory=bool(metadata.get("memory_used")),
             ).tags.model_dump()
+        actions = _stored_actions(metadata.get("actions"))
         output = OutputEvent(
             event_id=str(metadata.get("output_event_id") or message.id),
             session_id=session.id,
             content=message.content,
             stream=False,
             tags=OutputTags.model_validate(tags),
+            actions=actions or None,
         )
         plan = RoutePlan(
             requested_model=str(metadata.get("requested_model") or session.model or ""),
@@ -569,6 +614,11 @@ class Orchestrator:
             "session_created": prepared.session_created,
             "legacy_session_id": prepared.legacy_session_id,
             "recovered_default": prepared.recovered_default,
+            "auxiliary": (
+                self.auxiliary.describe()
+                if self.auxiliary is not None
+                else {"enabled": False, "mode": "disabled"}
+            ),
             "tag_contract": tag_contract(),
         }
 
@@ -619,12 +669,14 @@ class Orchestrator:
                 used_search=bool(metadata.get("search_used")),
                 used_memory=bool(metadata.get("memory_used")),
             ).tags.model_dump()
+        actions = _stored_actions(metadata.get("actions"))
         output = OutputEvent(
             event_id=prepared.output_event_id,
             session_id=prepared.session.id,
             content=content,
             stream=False,
             tags=OutputTags.model_validate(tags),
+            actions=actions or None,
         )
         raw_citations = await self.db.get_citations(output.event_id)
         citations = [
@@ -647,7 +699,7 @@ class Orchestrator:
     async def stream_prepared(self, prepared: PreparedTurn) -> Any:
         if prepared.replay is not None:
             result = await self._replay_result(prepared)
-            yield StreamFrame(event="final", data=result.output.model_dump())
+            yield StreamFrame(event="final", data=result.output.to_payload())
             return
 
         yield StreamFrame(event="meta", data=self._meta(prepared))
@@ -749,14 +801,27 @@ class Orchestrator:
         # Classify the answer itself; any source appendix must not turn a prose
         # answer into "list" or a code answer into "mixed".
         answer_tags = self._tags(text, prepared)
-        if self.tagger is not None:
-            answer_tags = await self.tagger.refine(text, answer_tags, prepared.plan)
+        actions: list[AvatarAction] = []
+        if self.auxiliary is not None:
+            auxiliary = await self.auxiliary.enrich(
+                text, answer_tags, prepared.plan, prepared.allowed_actions
+            )
+            answer_tags = auxiliary.tags
+            actions = auxiliary.actions
+            if auxiliary.degraded:
+                log.info(
+                    "auxiliary_degraded mode=%s reason=%s event_id=%s",
+                    auxiliary.mode,
+                    auxiliary.reason or "unknown",
+                    prepared.output_event_id,
+                )
         output = OutputEvent(
             event_id=prepared.output_event_id,
             session_id=prepared.session.id,
             content=final_content,
             stream=False,
             tags=answer_tags,
+            actions=actions or None,
         )
         await self._persist_success(
             prepared,
@@ -765,6 +830,7 @@ class Orchestrator:
             interrupted=interrupted,
             citations=citations,
             tags=answer_tags,
+            actions=actions,
         )
         if prepared.search_outcome.results:
             yield StreamFrame(
@@ -790,7 +856,7 @@ class Orchestrator:
                     "message": "The stream was interrupted; the partial answer was archived.",
                 },
             )
-        yield StreamFrame(event="final", data=output.model_dump())
+        yield StreamFrame(event="final", data=output.to_payload())
         log.info(
             "turn_completed event_id=%s model=%s fallback=%s duration_ms=%s chars=%s",
             prepared.output_event_id,
@@ -815,6 +881,7 @@ class Orchestrator:
         interrupted: bool,
         citations: list[Citation],
         tags: OutputTags | None = None,
+        actions: list[AvatarAction] | None = None,
     ) -> None:
         tags = tags or self._tags(content, prepared)
         metadata = {
@@ -829,6 +896,7 @@ class Orchestrator:
             "memory_used": bool(prepared.memory_result.items),
             "interrupted": interrupted,
             "tags": tags.model_dump(),
+            "actions": [action.model_dump() for action in (actions or [])],
             "usage": usage.as_dict(),
         }
         message = StoredMessage.new(

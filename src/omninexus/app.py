@@ -19,8 +19,11 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from omninexus import __version__
+from omninexus.api.auxiliary_routes import router as auxiliary_router
 from omninexus.api.provider_routes import router as provider_router
 from omninexus.api.routes import router
+from omninexus.auxiliary.registry import build_auxiliary
+from omninexus.auxiliary.store import AuxiliaryStore
 from omninexus.config import AppConfig, ConfigError, load_config
 from omninexus.errors import ErrorCode, OmniError
 from omninexus.gateway.router import Gateway
@@ -34,7 +37,6 @@ from omninexus.providers.store import CustomProviderStore
 from omninexus.search.service import SearchService
 from omninexus.sessions.service import SessionService
 from omninexus.storage.database import Database
-from omninexus.tagging import AuxiliaryTagger
 
 log = get_logger("app")
 _STATIC = Path(__file__).parent / "static"
@@ -127,7 +129,8 @@ def create_app(
         transport=search_transport or transport,
         deepseek_key=provider_service.deepseek_api_key,
     )
-    tagger = AuxiliaryTagger(gateway, config.tagging)
+    auxiliary_store = AuxiliaryStore(db, config)
+    auxiliary = build_auxiliary(config, gateway, store=auxiliary_store)
     orchestrator = Orchestrator(
         config=config,
         db=db,
@@ -137,7 +140,7 @@ def create_app(
         memory=memory,
         search=search,
         provider_service=provider_service,
-        tagger=tagger,
+        auxiliary=auxiliary,
     )
 
     @asynccontextmanager
@@ -146,6 +149,7 @@ def create_app(
         await prompts.initialize()
         await provider_service.reload()
         await gateway.refresh_custom_providers()
+        auxiliary.update(await auxiliary_store.load())
         if config.server.host not in {"127.0.0.1", "localhost", "::1"}:
             if not config.server.allow_insecure_bind:
                 raise ConfigError(
@@ -193,6 +197,8 @@ def create_app(
     app.state.sessions = sessions
     app.state.memory = memory
     app.state.search = search
+    app.state.auxiliary = auxiliary
+    app.state.auxiliary_store = auxiliary_store
     app.state.orchestrator = orchestrator
 
     if config.server.cors_origins:
@@ -308,6 +314,7 @@ def create_app(
 
     app.include_router(router)
     app.include_router(provider_router)
+    app.include_router(auxiliary_router)
 
     @app.get("/", include_in_schema=False)
     async def index() -> FileResponse:
