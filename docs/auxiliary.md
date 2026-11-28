@@ -110,7 +110,15 @@ auxiliary:
 
 `GET/PUT` 不返回任何密钥；`probe` 不发送用户内容。
 
-## 7. 测试
+## 7. 下游接入（Dounai）
+
+- 宿主把当前形象能映射的动作键作为 `metadata.avatar_actions` 发送；
+  Dounai 取 `lveActionMotions` 的键，最多 16 个。
+- 宿主解析 `final.actions`，`at=start` 立即播放，`at=end` 排队到本轮说话结束。
+- `actions` 不进入正文和 TTS；存档仅保存语义 id，回放时恢复。
+- 旁路关闭时 `actions` 字段省略，宿主行为与旧版本一致。
+
+## 8. 测试
 
 - 单元：`tests/test_auxiliary.py`
 - API / 端到端：`tests/test_auxiliary_api.py`
