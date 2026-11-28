@@ -138,6 +138,8 @@ async def test_events_emit_actions_and_replay_keeps_them(tmp_path) -> None:
         )
         metadata = json.loads(row["metadata"])
         assert metadata["actions"][0]["id"] == "wave"
+        assert metadata["auxiliary"]["enabled"] is True
+        assert metadata["auxiliary"]["degraded"] is False
         assert "Allowed actions" not in row["metadata"]
 
         replay = await client.post("/v1/events", json=body)
