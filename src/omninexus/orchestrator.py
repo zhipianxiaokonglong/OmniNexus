@@ -741,7 +741,7 @@ class Orchestrator:
                         content=delta.text,
                         stream=True,
                         tags=tags,
-                    ).model_dump(),
+                    ).to_payload(),
                 )
         except GenerationInterruptedError:
             interrupted = True

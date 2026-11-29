@@ -44,6 +44,7 @@ def _payload(request: Request, settings: AuxiliaryConfig, *, has_override: bool)
         "auxiliary": public_settings(settings),
         "contractVersion": AUXILIARY_CONTRACT_VERSION,
         "hasOverride": has_override,
+        "state": _director(request).describe(),
         "modes": [
             {"id": "inherit", "label": "跟随主路（同一模型）"},
             {"id": "custom", "label": "独立提供方 / 模型"},

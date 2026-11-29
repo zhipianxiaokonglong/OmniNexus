@@ -15,14 +15,14 @@ class AuxiliaryPayload(APIModel):
     provider_ref: str = Field(default="", max_length=400)
     actions_enabled: bool = True
     max_actions: int = Field(default=2, ge=0, le=8)
-    action_min_chars: int = Field(default=80, ge=0, le=20000)
+    action_min_chars: int = Field(default=20, ge=0, le=20000)
     action_max_tokens: int = Field(default=160, ge=8, le=1024)
     emotion_enabled: bool = True
     confidence_threshold: float = Field(default=0.55, ge=0, le=1)
     min_chars: int = Field(default=240, ge=0, le=20000)
     max_chars: int = Field(default=2000, ge=1, le=20000)
     timeout_s: float = Field(
-        default=2.0,
+        default=4.0,
         gt=0,
         le=30,
         validation_alias=AliasChoices("timeoutS", "timeout_s", "timeoutSeconds"),

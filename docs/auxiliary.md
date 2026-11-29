@@ -27,6 +27,9 @@
 
 失败只丢动作，主回答、标签、TTS、存档不受影响。
 
+旁路有独立熔断：连续 3 次 timeout/error 后暂停 10 分钟，成功一次清零；`GET /v1/auxiliary`
+的 `state` 暴露 `circuit_open / consecutive_failures / circuit_until`。改配置会立即清零熔断。
+
 任何非 loopback 端点默认拒绝（包括 `inherit` 使用远程主模型）；必须显式
 `allow_remote_answer_text=true`。
 
@@ -41,13 +44,13 @@ auxiliary:
   provider_ref: ""
   actions_enabled: true
   max_actions: 2
-  action_min_chars: 80
+  action_min_chars: 20
   action_max_tokens: 160
   emotion_enabled: true
   confidence_threshold: 0.55
   min_chars: 240
   max_chars: 2000
-  timeout_s: 2
+  timeout_s: 4
   max_concurrency: 1
   fallback_to_main: false
   allow_remote_answer_text: false

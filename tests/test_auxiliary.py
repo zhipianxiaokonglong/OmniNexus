@@ -237,7 +237,7 @@ async def test_custom_failure_falls_back_only_when_enabled() -> None:
 @pytest.mark.asyncio
 async def test_short_answer_and_empty_whitelist_skip_actions() -> None:
     gateway = FakeGateway('{"emotion":"joy","confidence":0.9}')
-    director = AuxiliaryDirector(gateway, settings(min_chars=100))
+    director = AuxiliaryDirector(gateway, settings(min_chars=100, action_min_chars=100))
     result = await director.enrich("短", base(), main_plan(), ["wave"])
     assert gateway.calls == []
     assert result.reason == "short"
@@ -247,6 +247,34 @@ async def test_short_answer_and_empty_whitelist_skip_actions() -> None:
     assert len(gateway.calls) == 1
     assert "actions" not in gateway.calls[0]["messages"][0].content
     assert result.actions == []
+
+
+@pytest.mark.asyncio
+async def test_actions_run_below_emotion_min_chars() -> None:
+    gateway = FakeGateway('{"actions":[{"id":"nod","at":"start","intensity":0.6}]}')
+    director = AuxiliaryDirector(gateway, settings(min_chars=240, action_min_chars=60))
+    result = await director.enrich("啊" * 100, base(), main_plan(), ["nod"])
+
+    assert len(gateway.calls) == 1
+    assert [action.id for action in result.actions] == ["nod"]
+    assert result.tags == base()
+    assert "emotion must be one of" not in gateway.calls[0]["messages"][0].content
+
+
+@pytest.mark.asyncio
+async def test_actions_on_short_warm_answer() -> None:
+    gateway = FakeGateway('{"actions":[{"id":"comfort","at":"end","intensity":0.7}]}')
+    director = AuxiliaryDirector(gateway, settings(min_chars=240, action_min_chars=20))
+    result = await director.enrich(
+        "我在这儿，先陪着你。难过不用马上好起来，你愿意的话可以慢慢说给我听。",
+        base(),
+        main_plan(),
+        ["comfort"],
+    )
+
+    assert len(gateway.calls) == 1
+    assert [action.id for action in result.actions] == ["comfort"]
+    assert result.tags == base()
 
 
 @pytest.mark.asyncio
@@ -260,6 +288,33 @@ async def test_probe_uses_fixed_text_and_bypasses_min_chars() -> None:
     user = gateway.calls[0]["messages"][1].content
     assert "ping" in user
     assert "Allowed actions" in user
+
+
+@pytest.mark.asyncio
+async def test_circuit_opens_after_three_failures() -> None:
+    gateway = FakeGateway("__raise__")
+    director = AuxiliaryDirector(gateway, settings())
+    for _ in range(3):
+        result = await director.enrich("一段回答", base(), main_plan(), ["wave"])
+        assert result.degraded is True
+    calls = len(gateway.calls)
+    result = await director.enrich("一段回答", base(), main_plan(), ["wave"])
+    assert result.reason == "circuit_open"
+    assert len(gateway.calls) == calls
+    assert director.describe()["circuit_open"] is True
+
+
+@pytest.mark.asyncio
+async def test_circuit_counts_parse_errors() -> None:
+    gateway = FakeGateway("not json")
+    director = AuxiliaryDirector(gateway, settings())
+    for _ in range(3):
+        result = await director.enrich("一段回答", base(), main_plan(), ["wave"])
+        assert result.reason == "parse_error"
+    calls = len(gateway.calls)
+    result = await director.enrich("一段回答", base(), main_plan(), ["wave"])
+    assert result.reason == "circuit_open"
+    assert len(gateway.calls) == calls
 
 
 def test_legacy_tagging_maps_to_inherit_emotion_only(tmp_path) -> None:

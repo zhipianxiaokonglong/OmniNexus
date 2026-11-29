@@ -10,7 +10,7 @@
 ## 1. 结果摘要
 
 ```text
-162 passed
+167 passed
 ruff check: All checks passed
 coverage: 81% statements/branches (见 §9)
 ```
@@ -107,6 +107,20 @@ coverage: 81% statements/branches (见 §9)
 | `test_auxiliary_failure_does_not_change_main_answer` | 旁路失败主回答不变 | PASS |
 | `test_probe_fixed_text_and_disabled_has_no_network` | probe 只发 `ping`；disabled 无网络 | PASS |
 | `test_custom_binding_uses_independent_provider` | 旁路命中独立 custom provider | PASS |
+| `test_actions_run_below_emotion_min_chars` | 情绪闸门与动作闸门拆分，短回答也能出动作 | PASS |
+| `test_delta_frames_do_not_include_actions` | delta 不再带 `actions: null` | PASS |
+| `test_circuit_opens_after_three_failures` | 连续 3 次失败熔断，后续零调用 | PASS |
+| `test_short_answer_and_empty_whitelist_skip_actions` | 长度/白名单闸门 | PASS |
+| `test_default_config` timeout | 默认 4.0s | PASS |
+
+### 3.6 A4a 服务端动作产出（DeepSeek flash，固定白名单）
+
+```text
+eligible 7 / 7；with actions 5 → A4a = 71%
+reason: ok=6, timeout=1, parse_error=1, short=2
+```
+
+样本（不含正文）：`comfort`、`encourage`、`comfort,encourage`。
 
 ## 4. 故障注入矩阵
 

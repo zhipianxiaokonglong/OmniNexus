@@ -151,6 +151,32 @@ async def test_events_emit_actions_and_replay_keeps_them(tmp_path) -> None:
 
 
 @pytest.mark.asyncio
+async def test_delta_frames_do_not_include_actions(tmp_path) -> None:
+    config = base_config(tmp_path)
+    async with app_client(
+        config, transport=make_transport(lambda request: sse_response("你好"))
+    ) as (client, _):
+        response = await client.post(
+            "/v1/events",
+            json={
+                "event_id": "abababab-6666-4666-8666-abababababab",
+                "parts": [{"modality": "text", "content": "你好"}],
+            },
+            headers={"Accept": "text/event-stream"},
+        )
+        assert response.status_code == 200
+        deltas = []
+        for line in response.text.splitlines():
+            if not line.startswith("data: "):
+                continue
+            payload = json.loads(line[6:])
+            if payload.get("stream") is True:
+                deltas.append(payload)
+        assert deltas
+        assert all("actions" not in payload for payload in deltas)
+
+
+@pytest.mark.asyncio
 async def test_auxiliary_failure_does_not_change_main_answer(tmp_path) -> None:
     config = base_config(tmp_path)
     backend = AuxBackend()
